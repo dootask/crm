@@ -40,9 +40,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <OptionsProvider>
     <div className="min-h-screen">
       {/* 顶栏让出顶部安全区：背景上延盖住刘海/状态栏，导航内容落在其下。
-          导航靠左，右上角天然给主程序胶囊留空（今后若加右侧按钮需 pr 让出 --capsule-reserve）。 */}
+          高度和右边距跟着主程序胶囊走（styles.css 的 .app-header-bar）。 */}
       <header className="sticky top-0 z-40 border-b bg-background/80 pt-[var(--safe-top)] backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4 max-sm:gap-1.5 max-sm:px-3">
+        <div className="app-header-bar mx-auto flex max-w-5xl items-center gap-2 pl-4 max-sm:gap-1.5 max-sm:pl-3">
           <UserAvatar user={user} />
           <nav className="ml-1 flex items-center gap-1 max-sm:ml-0.5">
             {NAV.filter((n) => !n.admin || isAdmin).map(

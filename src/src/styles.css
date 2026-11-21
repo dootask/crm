@@ -9,8 +9,8 @@
      lib/dootask.ts 握手后用 getSafeArea() 的像素值覆盖（桌面宿主为 0）。 */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* 主程序在 iframe 右上角叠加的悬浮胶囊（返回/更多）避让高度。
-     仅在移动宿主（--safe-top > 0）由 lib/dootask.ts 置为非 0，桌面/独立保持 0，不影响布局。 */
+  /* 顶部安全区之下被主程序胶囊占去的高度（弹窗避让），由 lib/dootask.ts 按胶囊位置写入；
+     胶囊位置本身写在 --capsule-top/right/width/height（没有胶囊时不写）。 */
   --capsule-reserve: 0px;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -196,4 +196,19 @@
 }
 .crm-rich.ProseMirror img.ProseMirror-selectednode {
   @apply ring-2 ring-ring;
+}
+/* 顶栏：和主程序胶囊上下居中（胶囊上下留出同样的空隙），右边让开胶囊、留 12px；
+   没有胶囊时 56px 高。宽屏时内容区居中（max-w-5xl），只在胶囊伸进内容区时才加大右边距。 */
+.app-header-bar {
+  height: calc(
+    (var(--capsule-top, calc(var(--safe-top) + 28px)) - var(--safe-top)) * 2 +
+      var(--capsule-height, 0px)
+  );
+  padding-right: max(
+    1rem,
+    calc(
+      var(--capsule-right, 0px) + var(--capsule-width, 0px) + 12px -
+        max(0px, (100vw - 64rem) / 2)
+    )
+  );
 }

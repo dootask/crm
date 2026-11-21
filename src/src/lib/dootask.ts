@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import type * as DooTaskTools from '@dootask/tools'
-import { setSafeInsets } from '#/lib/safe-area'
+import {
+  getCapsuleReserve,
+  setCapsuleBottom,
+  setSafeInsets,
+} from '#/lib/safe-area'
 
 // @dootask/tools（2.x）适配。SDK 是浏览器侧库，一律动态 import，避免 SSR 阶段触碰 window。
 
@@ -37,15 +41,26 @@ function applyTheme(theme: string): void {
 }
 
 // 移动端安全区域（px，桌面为 0）：写 CSS 变量供布局让位，并镜像给浮层 collisionPadding（见 lib/safe-area）。
-// 顶部有安全区时给右上角的胶囊按钮让位。
 function applySafeArea(area: { top: number; bottom: number }): void {
   const top = Math.max(0, Number(area.top) || 0)
   const bottom = Math.max(0, Number(area.bottom) || 0)
-  const root = document.documentElement
-  root.style.setProperty('--safe-top', `${top}px`)
-  root.style.setProperty('--safe-bottom', `${bottom}px`)
-  root.style.setProperty('--capsule-reserve', top > 0 ? '48px' : '0px')
+  const root = document.documentElement.style
+  root.setProperty('--safe-top', `${top}px`)
+  root.setProperty('--safe-bottom', `${bottom}px`)
   setSafeInsets({ top, bottom })
+  root.setProperty('--capsule-reserve', `${getCapsuleReserve()}px`)
+}
+
+// 胶囊位置（--capsule-top 含安全区）：顶栏据此和胶囊上下居中、右边让开（styles.css 的 .app-header-bar）。
+// 没有胶囊（非沉浸式、独立打开）时去掉变量，按默认排。
+function applyCapsule(rect: DooTaskTools.Rect): void {
+  const root = document.documentElement.style
+  for (const name of ['top', 'right', 'width', 'height'] as const) {
+    if (rect.width > 0) root.setProperty(`--capsule-${name}`, `${rect[name]}px`)
+    else root.removeProperty(`--capsule-${name}`)
+  }
+  setCapsuleBottom(rect.width > 0 ? rect.top + rect.height : 0)
+  root.setProperty('--capsule-reserve', `${getCapsuleReserve()}px`)
 }
 
 // 整个应用只握手一次，多个组件共享结果。
@@ -60,7 +75,7 @@ function emit(next: DooTaskState) {
 
 /**
  * 与主程序握手并取当前用户：
- * - 在 DooTask 里：status=ready；主题、安全区跟随 DooTask 实时变化。
+ * - 在 DooTask 里：status=ready；主题、安全区、胶囊位置跟随 DooTask 实时变化。
  * - 直接用浏览器打开：status=standalone。
  */
 async function runHandshake(): Promise<void> {
@@ -70,15 +85,18 @@ async function runHandshake(): Promise<void> {
     return
   }
   try {
-    const [user, theme, area] = await Promise.all([
+    const [user, theme, area, capsule] = await Promise.all([
       tools.getUserInfo(),
       tools.getTheme(),
       tools.getSafeArea(),
+      tools.getCapsuleRect(),
     ])
     applyTheme(theme)
     applySafeArea(area)
+    applyCapsule(capsule)
     tools.onThemeChange(applyTheme)
     tools.onSafeAreaChange(applySafeArea)
+    tools.onCapsuleChange(applyCapsule)
     emit({ status: 'ready', user })
   } catch {
     emit({ status: 'error', user: null })

@@ -6,8 +6,8 @@ import { myFollowUps, stats } from '#/lib/repo/dashboard'
 export const Route = createFileRoute('/api/my/follow-ups')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         const follow = myFollowUps(user)
         return ok({ ...follow, stats: stats(user) })
       },

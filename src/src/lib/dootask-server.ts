@@ -12,7 +12,7 @@ import {
 const SERVER = process.env.DOOTASK_SERVER || 'http://nginx'
 const cache = new Map<number, UserLite>()
 
-// DooTaskClient 暴露通用 get/post（自动带 Token 头、解包 data）与部分类型化方法。
+// DooTaskClient 暴露通用 get/post（应用令牌以 Authorization: Bearer 发送、解包 data）与部分类型化方法。
 // 这里只声明用到的，避免与 SDK 类型耦合。
 type DTClient = {
   get: <T = unknown>(api: string, params?: unknown) => Promise<T>
@@ -57,8 +57,38 @@ async function botClient(): Promise<DTClient | null> {
   return makeClient(token)
 }
 
+// ---- 鉴权：应用令牌 → 真实当前用户 ----
+// 凭请求带的应用令牌调主程序 /api/users/info 反查真实 userid。
+// 带短 TTL 缓存避免每请求都打主程序；任何失败安全降级为 null（= 未认证），绝不抛错。
+const TOKEN_TTL_MS = 60_000
+const tokenCache = new Map<string, { userid: number; expiresAt: number }>()
+
+export async function verifyUserToken(
+  token: string | null,
+): Promise<{ userid: number } | null> {
+  if (!token) return null
+  const now = Date.now()
+  const hit = tokenCache.get(token)
+  if (hit && hit.expiresAt > now) return { userid: hit.userid }
+  try {
+    const client = await makeClient(token)
+    if (!client) return null
+    const userid = Number((await client.getUserInfo()).userid)
+    if (!Number.isFinite(userid) || userid <= 0) return null
+    // 应用令牌会定期换新，顺手清掉过期条目，避免缓存一直增长。
+    for (const [key, entry] of tokenCache) {
+      if (entry.expiresAt <= now) tokenCache.delete(key)
+    }
+    tokenCache.set(token, { userid, expiresAt: now + TOKEN_TTL_MS })
+    return { userid }
+  } catch (e) {
+    console.error('[crm] verifyUserToken failed:', (e as Error).message)
+    return null
+  }
+}
+
 /**
- * 批量解析用户昵称。token 来自前端透传的 x-user-token。
+ * 批量解析用户昵称。token 为请求带的应用令牌。
  * 任意失败项回退为占位昵称，绝不抛错阻塞主流程。
  */
 export async function resolveUsers(

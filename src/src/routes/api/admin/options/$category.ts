@@ -21,14 +21,14 @@ import {
 export const Route = createFileRoute('/api/admin/options/$category')({
   server: {
     handlers: {
-      GET: ({
+      GET: async ({
         request,
         params,
       }: {
         request: Request
         params: { category: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         if (!isOptionCategory(params.category)) return notFound('分类不存在')
         // 提取为 const，使类型收窄在 .map 闭包内仍然有效。
@@ -49,7 +49,7 @@ export const Route = createFileRoute('/api/admin/options/$category')({
         request: Request
         params: { category: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         if (!isOptionCategory(params.category)) return notFound('分类不存在')
         const body = await readJson(request)

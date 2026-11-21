@@ -32,7 +32,7 @@ export const Route = createFileRoute('/api/admin/options/$category/$id')({
         request: Request
         params: { category: string; id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         if (!isOptionCategory(params.category)) return notFound('分类不存在')
         const id = Number(params.id)
@@ -68,14 +68,14 @@ export const Route = createFileRoute('/api/admin/options/$category/$id')({
         return ok(updateOption(id, patch))
       },
 
-      DELETE: ({
+      DELETE: async ({
         request,
         params,
       }: {
         request: Request
         params: { category: string; id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         if (!isOptionCategory(params.category)) return notFound('分类不存在')
         const id = Number(params.id)

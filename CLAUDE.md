@@ -34,7 +34,7 @@ DooTask 微前端 CRM 插件（appid `crm`），跑在主程序 iframe 里。技
 - `lib/db.ts`：首次连接建表，customers 为空时塞演示数据；数据目录由 `CRM_DATA_DIR` 决定（容器挂 `crm-data:/app/data`）。
 
 ## 鉴权（`lib/auth.ts`，轻量信任模型）
-身份取请求头 `x-user-id`（前端从 `@dootask/tools.getUserInfo` 拿，主程序 iframe 已鉴权）；管理员 = id 在 `CRM_ADMIN_USER_IDS` 内，**该变量为空时所有人按管理员处理**。无头本地直跑回退到种子用户。普通用户的数据查询用 `ownerScope()` 拼 WHERE 过滤。
+身份取请求头 `Authorization: Bearer <应用令牌>`（前端 `lib/api.ts` 用 `getAppToken()` 取），服务端 `resolveUser()` 经主程序 `users/info` 验证（60 秒缓存），不信任客户端自报的用户 ID；管理员 = id 在 `CRM_ADMIN_USER_IDS` 内，**该变量为空时所有人按管理员处理**。无头本地直跑（非生产环境）回退到种子管理员。备份下载接口返回 60 秒有效的短链（`lib/download-link.ts`），前端交给 DooTask 的 `download()`。主程序接口须登记在版本目录 `config.yml` 的 `permissions` 里，否则应用令牌调不通。普通用户的数据查询用 `ownerScope()` 拼 WHERE 过滤。
 
 ## shadcn / Tailwind v4 约定
 - Radix 用统一的 `radix-ui` 包，**不是** `@radix-ui/react-*`。
@@ -44,4 +44,4 @@ DooTask 微前端 CRM 插件（appid `crm`），跑在主程序 iframe 里。技
 ## 部署相关坑
 - Dockerfile 用 `node:20`，`src/package.json` 的 `"packageManager": "pnpm@10.33.0"` **必须保留**——否则 corepack 拉最新 pnpm 11（需 Node≥22）构建直接失败。运行镜像只需 `.output`（Nitro 已把 better-sqlite3 原生模块打进去）。
 - basePath：vite `base:'/apps/crm/'` + router `basepath:'/apps/crm'`。Nitro 把静态资源放在容器根 `/assets`（不带 base），所以 `nginx.conf` 单独把 `/apps/crm/assets/` 剥前缀转发到 `/assets/`，页面和 `/api/*` 不剥。**验证资源必须单独 curl 一个 `/apps/crm/assets/*.js`**，页面 200 不代表资源能加载。
-- `@dootask/tools` 同一个包分两侧，别混用：**前端侧**（`lib/dootask.ts`，`appReady/getUserInfo/pickUsers/openTask`）依赖 `window`、**动态 import 避免 SSR 崩**，仅 DooTask iframe 内有效、独立浏览器走降级；**服务端侧**（`lib/dootask-server.ts` 的 `DooTaskClient`）以 token 调主程序 `http://nginx`。别在组件里引服务端、也别在服务端调浏览器 API。
+- `@dootask/tools` 同一个包分两侧，别混用：**前端侧**（`lib/dootask.ts`，2.x：`isHosted/getUserInfo/selectUsers/openTask`）依赖 `window`、**动态 import 避免 SSR 崩**，仅 DooTask iframe 内有效、独立浏览器走降级；**服务端侧**（`lib/dootask-server.ts` 的 `DooTaskClient`）以 token 调主程序 `http://nginx`。别在组件里引服务端、也别在服务端调浏览器 API。

@@ -8,8 +8,8 @@ import { createContact, listContacts } from '#/lib/repo/contacts'
 export const Route = createFileRoute('/api/contacts/')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         const customerId = parseInt(
           new URL(request.url).searchParams.get('customer_id') || '',
           10,
@@ -21,7 +21,7 @@ export const Route = createFileRoute('/api/contacts/')({
       },
 
       POST: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const body = await readJson(request)
         if (!body) return badRequest('请求体无效')
         const customerId = Number(

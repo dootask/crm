@@ -1,60 +1,18 @@
-// 前端 API 封装：统一前缀 /apps/crm/api，自动带上 DooTask 用户身份头。
-// auth 由 DooTaskBridge / useDooTask 在握手成功后通过 setAuth 写入。
+// 前端 API 封装：统一前缀 /apps/crm/api。在 DooTask 里自动带上应用令牌（Authorization: Bearer），
+// 服务端据此向 DooTask 验明身份；直接用浏览器打开时不带令牌，服务端在非生产环境回退到种子管理员。
+import { hostedTools } from '#/lib/dootask'
 
 const API_BASE = '/apps/crm/api'
 
-let _auth: { userId: number | null; token: string | null } = {
-  userId: null,
-  token: null,
-}
-
-// 握手闸门：任何请求发出前都要等 setAuth/releaseAuthGate 至少被调用一次，
-// 否则会抢在 @dootask/tools 握手（异步写入身份头）之前以匿名身份发出，
-// 被服务端按匿名处理（详情页/管理页直接打开或刷新时尤为明显）。
-let _authReady = false
-let _resolveReady: () => void = () => {}
-const _readyPromise = new Promise<void>((resolve) => {
-  _resolveReady = resolve
-})
-
-function markReady() {
-  if (_authReady) return
-  _authReady = true
-  _resolveReady()
-}
-
-export function setAuth(auth: { userId: number | null; token: string | null }) {
-  // 不允许用空身份覆盖已确立的有效身份：并发/重复握手其一失败或降级时，
-  // 不应把另一次成功写入的真实用户清空。
-  if (auth.userId == null && _auth.userId != null) {
-    markReady()
-    return
+async function authHeaders(): Promise<Record<string, string>> {
+  if (typeof window === 'undefined') return {}
+  const tools = await hostedTools()
+  if (!tools) return {}
+  try {
+    return { authorization: `Bearer ${await tools.getAppToken()}` }
+  } catch {
+    return {}
   }
-  _auth = auth
-  markReady()
-}
-
-/** 握手彻底失败时释放闸门（保留现有身份不动），避免请求永久挂起。 */
-export function releaseAuthGate() {
-  markReady()
-}
-
-/** 等握手完成再放行请求；SSR（无 window）下不等待，避免服务端渲染挂起。 */
-async function whenAuthReady(): Promise<void> {
-  if (_authReady) return
-  if (typeof window === 'undefined') return
-  await _readyPromise
-}
-
-export function getAuthUserId(): number | null {
-  return _auth.userId
-}
-
-function authHeaders(): Record<string, string> {
-  const h: Record<string, string> = {}
-  if (_auth.userId != null) h['x-user-id'] = String(_auth.userId)
-  if (_auth.token) h['x-user-token'] = _auth.token
-  return h
 }
 
 export class ApiError extends Error {
@@ -70,10 +28,8 @@ export async function api<T = unknown>(
   path: string,
   init?: RequestInit & { json?: unknown },
 ): Promise<T> {
-  // 统一在此等握手完成，覆盖所有页面（含详情/管理页），不必逐个组件加守卫。
-  await whenAuthReady()
   const headers: Record<string, string> = {
-    ...authHeaders(),
+    ...(await authHeaders()),
     ...(init?.headers as Record<string, string> | undefined),
   }
   let body = init?.body

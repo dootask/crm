@@ -7,14 +7,14 @@ import { createBackup, listBackups } from '#/lib/backup'
 export const Route = createFileRoute('/api/admin/backups/')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         return ok({ items: listBackups() })
       },
 
       POST: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         const entry = await createBackup()
         return ok(entry)

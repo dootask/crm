@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ok, resolveUser } from '#/lib/auth'
+import { ok, tokenFrom } from '#/lib/auth'
 import { listProjectsWithColumns } from '#/lib/dootask-server'
 
 // GET /apps/crm/api/dootask/projects
@@ -8,9 +8,8 @@ export const Route = createFileRoute('/api/dootask/projects')({
   server: {
     handlers: {
       GET: async ({ request }: { request: Request }) => {
-        resolveUser(request)
-        const token = request.headers.get('x-user-token')
-        return ok({ items: await listProjectsWithColumns(token) })
+        // 用请求带的应用令牌直接查主程序，可见范围由主程序按当前用户判定。
+        return ok({ items: await listProjectsWithColumns(tokenFrom(request)) })
       },
     },
   },

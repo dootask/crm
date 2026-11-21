@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type * as DooTaskTools from '@dootask/tools'
-import { releaseAuthGate, setAuth } from '#/lib/api'
 import { setSafeInsets } from '#/lib/safe-area'
+
+// @dootask/tools（2.x）适配。SDK 是浏览器侧库，一律动态 import，避免 SSR 阶段触碰 window。
 
 export interface DooTaskUser {
   userid: number
   nickname?: string
   email?: string
-  [key: string]: unknown
+  userimg?: string
 }
 
 export type DooTaskStatus = 'loading' | 'ready' | 'standalone' | 'error'
@@ -15,18 +16,40 @@ export type DooTaskStatus = 'loading' | 'ready' | 'standalone' | 'error'
 export interface DooTaskState {
   status: DooTaskStatus
   user: DooTaskUser | null
-  token: string | null
 }
 
-// 模块级共享握手：整个应用只与主程序握手一次。
-// 之前每个 useDooTask() 各自 boot() 会重复 appReady/getUserInfo/主题同步，
-// 且并发失败分支可能互相覆盖身份；收敛为单例后只有一条权威写入路径。
-const INITIAL_STATE: DooTaskState = {
-  status: 'loading',
-  user: null,
-  token: null,
+let hostedPromise: Promise<typeof DooTaskTools | null> | null = null
+
+/** 在 DooTask 里时返回 SDK 模块，否则 null（只握手一次）。 */
+export function hostedTools(): Promise<typeof DooTaskTools | null> {
+  hostedPromise ??= import('@dootask/tools')
+    .then(async (tools) => ((await tools.isHosted()) ? tools : null))
+    .catch(() => null)
+  return hostedPromise
 }
-let sharedState: DooTaskState = INITIAL_STATE
+
+function applyTheme(theme: string): void {
+  const dark = theme === 'dark'
+  const root = document.documentElement
+  root.classList.toggle('dark', dark)
+  root.classList.toggle('light', !dark)
+  root.style.colorScheme = dark ? 'dark' : 'light'
+}
+
+// 移动端安全区域（px，桌面为 0）：写 CSS 变量供布局让位，并镜像给浮层 collisionPadding（见 lib/safe-area）。
+// 顶部有安全区时给右上角的胶囊按钮让位。
+function applySafeArea(area: { top: number; bottom: number }): void {
+  const top = Math.max(0, Number(area.top) || 0)
+  const bottom = Math.max(0, Number(area.bottom) || 0)
+  const root = document.documentElement
+  root.style.setProperty('--safe-top', `${top}px`)
+  root.style.setProperty('--safe-bottom', `${bottom}px`)
+  root.style.setProperty('--capsule-reserve', top > 0 ? '48px' : '0px')
+  setSafeInsets({ top, bottom })
+}
+
+// 整个应用只握手一次，多个组件共享结果。
+let sharedState: DooTaskState = { status: 'loading', user: null }
 const subscribers = new Set<(s: DooTaskState) => void>()
 let handshake: Promise<void> | null = null
 
@@ -36,74 +59,30 @@ function emit(next: DooTaskState) {
 }
 
 /**
- * 与主程序握手：appReady() 后取当前用户信息。
- * - 在 DooTask 微前端里：status=ready，user 为当前登录用户。
- * - 直接浏览器打开（脱离宿主）：捕获 UnsupportedError，status=standalone。
- * @dootask/tools 是浏览器侧库，动态 import 以避免 SSR 阶段触碰 window。
+ * 与主程序握手并取当前用户：
+ * - 在 DooTask 里：status=ready；主题、安全区跟随 DooTask 实时变化。
+ * - 直接用浏览器打开：status=standalone。
  */
 async function runHandshake(): Promise<void> {
-  try {
-    const tools = await import('@dootask/tools')
-    const micro = await tools.isMicroApp()
-    if (!micro) {
-      // 独立模式：不带身份头，服务端回退到种子用户便于离线查看。
-      setAuth({ userId: null, token: null })
-      emit({ status: 'standalone', user: null, token: null })
-      return
-    }
-    await tools.appReady()
-    const [user, token] = await Promise.all([
-      tools.getUserInfo(),
-      tools.getUserToken().catch(() => null),
-    ])
-    // 同步主程序主题到 <html>
-    try {
-      const theme = await tools.getThemeName()
-      const dark = String(theme).includes('dark')
-      const root = document.documentElement
-      root.classList.toggle('dark', dark)
-      root.classList.toggle('light', !dark)
-      // 同步 color-scheme，否则首屏内联脚本写的旧值会残留（如 light 主题下仍 color-scheme: dark）。
-      root.style.colorScheme = dark ? 'dark' : 'light'
-    } catch {
-      /* 主题获取失败不影响主流程 */
-    }
-    // 同步移动端安全区域：主程序通过 props.safeArea 注入 {top,bottom}（px，桌面宿主为 0）。
-    // 写到 <html> 的 CSS 变量供布局让位；并镜像数值给浮层 collisionPadding（见 lib/safe-area）。
-    try {
-      const sa = await tools.getSafeArea()
-      const top = Math.max(0, Number(sa.top) || 0)
-      const bottom = Math.max(0, Number(sa.bottom) || 0)
-      const root = document.documentElement
-      root.style.setProperty('--safe-top', `${top}px`)
-      root.style.setProperty('--safe-bottom', `${bottom}px`)
-      // 胶囊只在有顶部安全区的移动宿主才需要避让；桌面宿主 top=0 保持 0，不影响布局。
-      root.style.setProperty('--capsule-reserve', top > 0 ? '48px' : '0px')
-      setSafeInsets({ top, bottom })
-    } catch {
-      /* 非移动端会抛 UnsupportedError，保持 CSS env() 兜底值即可 */
-    }
-    const typedUser = user as unknown as DooTaskUser
-    // 写入全局鉴权状态，供 lib/api 的 api() 自动带上身份头。
-    setAuth({ userId: typedUser.userid, token: token ?? null })
-    emit({ status: 'ready', user: typedUser, token: token ?? null })
-  } catch (e) {
-    const tools = await import('@dootask/tools').catch(() => null)
-    if (tools && e instanceof tools.UnsupportedError) {
-      setAuth({ userId: null, token: null })
-      emit({ status: 'standalone', user: null, token: null })
-    } else {
-      // 真·握手失败：只释放 API 闸门、不改动身份（此处本无成功身份，
-      // 也不能覆盖别处可能已成功写入的用户），避免请求永久挂起。
-      releaseAuthGate()
-      emit({ status: 'error', user: null, token: null })
-    }
+  const tools = await hostedTools()
+  if (!tools) {
+    emit({ status: 'standalone', user: null })
+    return
   }
-}
-
-function ensureHandshake() {
-  if (!handshake) handshake = runHandshake()
-  return handshake
+  try {
+    const [user, theme, area] = await Promise.all([
+      tools.getUserInfo(),
+      tools.getTheme(),
+      tools.getSafeArea(),
+    ])
+    applyTheme(theme)
+    applySafeArea(area)
+    tools.onThemeChange(applyTheme)
+    tools.onSafeAreaChange(applySafeArea)
+    emit({ status: 'ready', user })
+  } catch {
+    emit({ status: 'error', user: null })
+  }
 }
 
 /** 订阅共享握手状态；首个订阅者触发唯一一次握手。 */
@@ -114,7 +93,7 @@ export function useDooTask(): DooTaskState {
     subscribers.add(setState)
     // 挂载时对齐当前共享态（握手可能在本组件挂载前已完成）。
     setState(sharedState)
-    ensureHandshake()
+    handshake ??= runHandshake()
     return () => {
       subscribers.delete(setState)
     }
@@ -129,64 +108,45 @@ export type PickUsersResult =
   | { status: 'standalone' }
 
 /**
- * 打开 DooTask 用户选择器，返回判别式结果：
- * - picked：用户点了「确定」，ids 为所选用户。
- * - cancelled：用户关闭/取消选择器（点右上角关闭或未选），调用方应「不做任何修改」。
- * - standalone：当前不在 DooTask 微前端环境，调用方应降级为手动输入。
- *
- * 注意 selectUsers 的参数是 `multipleMax`（之前误写成 max）；取消时它会 reject，
- * 这里捕获并归为 cancelled，避免把「取消」当成「独立模式」而误弹手动输入。
+ * 打开 DooTask 选人，返回判别式结果：
+ * - picked：选了用户，ids 为所选。
+ * - cancelled：关闭/取消选择器，调用方应「不做修改」。
+ * - standalone：不在 DooTask 里，调用方应降级为手动输入。
  */
 export async function pickUsers(params?: {
   value?: Array<number>
   multiple?: boolean
 }): Promise<PickUsersResult> {
-  let tools: typeof DooTaskTools
+  const tools = await hostedTools()
+  if (!tools) return { status: 'standalone' }
   try {
-    tools = await import('@dootask/tools')
-  } catch {
-    return { status: 'standalone' }
-  }
-  let micro = false
-  try {
-    micro = await tools.isMicroApp()
-  } catch {
-    micro = false
-  }
-  if (!micro) return { status: 'standalone' }
-  try {
-    const ids = await tools.selectUsers({
-      value: params?.value ?? [],
-      multipleMax: params?.multiple === false ? 1 : undefined,
+    const { users } = await tools.selectUsers({
+      selected: params?.value ?? [],
+      max: params?.multiple === false ? 1 : undefined,
     })
-    if (!Array.isArray(ids) || ids.length === 0) return { status: 'cancelled' }
-    return { status: 'picked', ids }
+    if (users.length === 0) return { status: 'cancelled' }
+    return { status: 'picked', ids: users }
   } catch {
-    // 用户关闭/取消选择器
     return { status: 'cancelled' }
   }
 }
 
 /**
- * 通过主程序下载文件（@dootask/tools 的 downloadUrl）。
- * 我们的备份下载接口不校验 DooTask token，故传 token:false 避免附加 token。
- * 独立模式回退到浏览器直接打开。
+ * 下载：url 是服务端签发的短时下载链接（lib/download-link）。
+ * 在 DooTask 里交给它下载（各端原生下载），直接用浏览器打开时用临时 <a> 下载。
  */
-export async function downloadViaDooTask(url: string): Promise<void> {
-  try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) {
-      window.open(url, '_blank')
-      return
-    }
-    await tools.downloadUrl({ url, token: false })
-  } catch {
-    try {
-      window.open(url, '_blank')
-    } catch {
-      /* 忽略 */
-    }
+export async function downloadFile(url: string): Promise<void> {
+  const absolute = new URL(url, window.location.href).href
+  const tools = await hostedTools()
+  if (tools) {
+    await tools.download(absolute)
+    return
   }
+  const a = document.createElement('a')
+  a.href = absolute
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
 }
 
 /** 二次确认对话框，返回是否确认。独立模式回退到 window.confirm。 */
@@ -196,51 +156,22 @@ export async function confirmDialog(opts: {
   okText?: string
   cancelText?: string
 }): Promise<boolean> {
-  try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) {
-      return window.confirm(
-        opts.content ? `${opts.title}\n${opts.content}` : opts.title,
-      )
-    }
-    return await tools.modalConfirm(opts)
-  } catch {
-    return false
-  }
+  const tools = await hostedTools()
+  if (tools) return tools.dialog.confirm(opts)
+  return window.confirm(
+    opts.content ? `${opts.title}\n${opts.content}` : opts.title,
+  )
 }
 
-export interface PreviewImageItem {
-  src: string
-  width?: number
-  height?: number
-}
-
-/**
- * 调用主程序的图片预览（@dootask/tools.callExtraStore('previewImage')）。
- * list 为同一组图片，index 为点击项下标。独立模式回退到新窗口打开当前图。
- */
+/** 图片预览：urls 为同一组图片，index 为点击项下标。独立模式回退到新窗口打开当前图。 */
 export async function previewImage(
-  list: Array<PreviewImageItem>,
+  urls: Array<string>,
   index = 0,
 ): Promise<void> {
-  if (list.length === 0) return
-  const openFallback = () => {
-    try {
-      window.open(list[index]?.src ?? list[0].src, '_blank')
-    } catch {
-      /* 忽略 */
-    }
-  }
-  try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) {
-      openFallback()
-      return
-    }
-    await tools.callExtraStore('previewImage', { index, list })
-  } catch {
-    openFallback()
-  }
+  if (urls.length === 0) return
+  const tools = await hostedTools()
+  if (tools) await tools.previewImage(urls, index)
+  else window.open(urls[index] ?? urls[0], '_blank')
 }
 
 export interface DooTaskTaskHit {
@@ -252,20 +183,17 @@ export interface DooTaskTaskHit {
 /**
  * 搜索当前用户可见/参与的任务（主程序 api/search/task，已按权限过滤）。
  * - 返回命中列表（最多 ~20 条）。
- * - 独立模式（非微前端）返回 null，调用方据此降级为手动输入任务 ID。
+ * - 独立模式返回 null，调用方据此降级为手动输入任务 ID。
  */
 export async function searchDooTaskTasks(
   key: string,
 ): Promise<Array<DooTaskTaskHit> | null> {
+  const tools = await hostedTools()
+  if (!tools) return null
   try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) return null
-    const res = await tools.requestAPI({
-      url: 'search/task',
-      method: 'get',
+    const data = await tools.request<unknown>('search/task', {
       data: { key, take: 20 },
     })
-    const data: unknown = res.data
     const rows: Array<Record<string, unknown>> = Array.isArray(data) ? data : []
     return rows
       .map((r) => ({
@@ -280,13 +208,8 @@ export async function searchDooTaskTasks(
   }
 }
 
-/** 在 DooTask 中打开指定任务。独立模式下静默失败。 */
+/** 在 DooTask 中打开指定任务。独立模式下忽略。 */
 export async function openDooTaskTask(taskId: number): Promise<void> {
-  try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) return
-    await tools.openTask(taskId)
-  } catch {
-    /* 独立模式忽略 */
-  }
+  const tools = await hostedTools()
+  if (tools) await tools.openTask(taskId)
 }

@@ -24,13 +24,9 @@ export function RichTextContent({
     const target = e.target as HTMLElement
     if (target.tagName !== 'IMG') return
     const imgs = Array.from(e.currentTarget.querySelectorAll('img'))
-    const list = imgs.map((im) => ({
-      src: im.currentSrc || im.src, // 解析为绝对 URL，供主程序预览
-      width: im.naturalWidth || undefined,
-      height: im.naturalHeight || undefined,
-    }))
+    const urls = imgs.map((im) => im.currentSrc || im.src) // 绝对 URL，供主程序预览
     const index = Math.max(0, imgs.indexOf(target as HTMLImageElement))
-    void previewImage(list, index)
+    void previewImage(urls, index)
   }
 
   return (

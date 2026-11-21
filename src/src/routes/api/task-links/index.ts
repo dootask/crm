@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { badRequest, created, ok, readJson, resolveUser } from '#/lib/auth'
+import { badRequest, created, ok, readJson, resolveUser, tokenFrom } from '#/lib/auth'
 import { requireCustomer, requireOpportunity } from '#/lib/guards'
 import { createTaskLink, listTaskLinks } from '#/lib/repo/tasklinks'
 import {
@@ -8,11 +8,11 @@ import {
   resolveUsers,
   sendTaskMessage,
 } from '#/lib/dootask-server'
-import type { Customer, EntityType, Opportunity } from '#/lib/types'
+import type { AuthUser, Customer, EntityType, Opportunity } from '#/lib/types'
 
 /** 取实体（带访问校验）；返回 deny 或实体本身。 */
 function loadEntity(
-  user: ReturnType<typeof resolveUser>,
+  user: AuthUser,
   entityType: EntityType,
   entityId: number,
 ):
@@ -35,8 +35,8 @@ function loadEntity(
 export const Route = createFileRoute('/api/task-links/')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         const sp = new URL(request.url).searchParams
         const entityType = sp.get('entity_type') as EntityType | null
         const entityId = parseInt(sp.get('entity_id') || '', 10)
@@ -51,8 +51,8 @@ export const Route = createFileRoute('/api/task-links/')({
       },
 
       POST: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
-        const token = request.headers.get('x-user-token')
+        const user = await resolveUser(request)
+        const token = tokenFrom(request)
         const body = await readJson(request)
         if (!body) return badRequest('请求体无效')
         const b = body

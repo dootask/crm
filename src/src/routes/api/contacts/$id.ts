@@ -14,7 +14,7 @@ export const Route = createFileRoute('/api/contacts/$id')({
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const contact = getContact(Number(params.id))
         if (!contact) return badRequest('联系人不存在')
         const g = requireCustomer(user, contact.customer_id)
@@ -34,14 +34,14 @@ export const Route = createFileRoute('/api/contacts/$id')({
         return ok(updated)
       },
 
-      DELETE: ({
+      DELETE: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const contact = getContact(Number(params.id))
         if (!contact) return ok({ deleted: true })
         const g = requireCustomer(user, contact.customer_id)

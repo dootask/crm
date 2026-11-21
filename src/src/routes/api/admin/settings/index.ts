@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { badRequest, forbidden, ok, readJson, resolveUser } from '#/lib/auth'
+import { badRequest, forbidden, ok, readJson, resolveUser, tokenFrom } from '#/lib/auth'
 import {
   SETTING_KEYS,
   getBotConfig,
@@ -24,14 +24,14 @@ function publicView() {
 export const Route = createFileRoute('/api/admin/settings/')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         return ok(publicView())
       },
 
       PUT: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         const body = await readJson(request)
         if (!body) return badRequest('请求体无效')
@@ -62,7 +62,7 @@ export const Route = createFileRoute('/api/admin/settings/')({
           setSetting(SETTING_KEYS.botName, name)
           const cfg = getBotConfig()
           if (cfg.userid)
-            await renameBot(cfg.userid, name, request.headers.get('x-user-token'))
+            await renameBot(cfg.userid, name, tokenFrom(request))
         }
 
         if (b.notify_enabled !== undefined) {

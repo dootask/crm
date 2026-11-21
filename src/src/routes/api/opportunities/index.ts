@@ -10,8 +10,8 @@ import type { OpportunityStage, OpportunityStatus } from '#/lib/types'
 export const Route = createFileRoute('/api/opportunities/')({
   server: {
     handlers: {
-      GET: ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+      GET: async ({ request }: { request: Request }) => {
+        const user = await resolveUser(request)
         const sp = new URL(request.url).searchParams
         const customerId = parseInt(sp.get('customer_id') || '', 10)
         const ownerId = parseInt(sp.get('owner_id') || '', 10)
@@ -39,7 +39,7 @@ export const Route = createFileRoute('/api/opportunities/')({
       },
 
       POST: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const body = await readJson(request)
         if (!body) return badRequest('请求体无效')
         const b = body

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { badRequest, ok, readJson, resolveUser } from '#/lib/auth'
+import { badRequest, ok, readJson, resolveUser, tokenFrom } from '#/lib/auth'
 import { requireOpportunity } from '#/lib/guards'
 import { deleteOpportunity, updateOpportunity } from '#/lib/repo/opportunities'
 import { logEntityChanges, shouldNotify } from '#/lib/changelog'
@@ -14,14 +14,14 @@ import type { OpportunityStage, OpportunityStatus } from '#/lib/types'
 export const Route = createFileRoute('/api/opportunities/$id')({
   server: {
     handlers: {
-      GET: ({
+      GET: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const g = requireOpportunity(user, Number(params.id))
         if (g.deny) return g.deny
         return ok({
@@ -39,7 +39,7 @@ export const Route = createFileRoute('/api/opportunities/$id')({
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const g = requireOpportunity(user, Number(params.id))
         if (g.deny) return g.deny
         const body = await readJson(request)
@@ -74,7 +74,7 @@ export const Route = createFileRoute('/api/opportunities/$id')({
             before: before as unknown as Record<string, unknown>,
             after: updated as unknown as Record<string, unknown>,
             userId: user.userId,
-            token: request.headers.get('x-user-token'),
+            token: tokenFrom(request),
           })
           if (change && shouldNotify('opportunity', change.changed)) {
             void notifyTaskLinks(
@@ -87,14 +87,14 @@ export const Route = createFileRoute('/api/opportunities/$id')({
         return ok(updated)
       },
 
-      DELETE: ({
+      DELETE: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const g = requireOpportunity(user, Number(params.id))
         if (g.deny) return g.deny
         deleteOpportunity(g.opportunity.id)

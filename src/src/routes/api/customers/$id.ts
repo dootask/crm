@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { badRequest, ok, readJson, resolveUser } from '#/lib/auth'
+import { badRequest, ok, readJson, resolveUser, tokenFrom } from '#/lib/auth'
 import { requireCustomer } from '#/lib/guards'
 import { deleteCustomer, updateCustomer } from '#/lib/repo/customers'
 import { isActiveValue } from '#/lib/repo/options'
@@ -17,14 +17,14 @@ import type { CustomerStatus } from '#/lib/types'
 export const Route = createFileRoute('/api/customers/$id')({
   server: {
     handlers: {
-      GET: ({
+      GET: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const id = Number(params.id)
         const g = requireCustomer(user, id)
         if (g.deny) return g.deny
@@ -44,7 +44,7 @@ export const Route = createFileRoute('/api/customers/$id')({
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const id = Number(params.id)
         const g = requireCustomer(user, id)
         if (g.deny) return g.deny
@@ -75,7 +75,7 @@ export const Route = createFileRoute('/api/customers/$id')({
             before: before as unknown as Record<string, unknown>,
             after: updated as unknown as Record<string, unknown>,
             userId: user.userId,
-            token: request.headers.get('x-user-token'),
+            token: tokenFrom(request),
           })
           if (change && shouldNotify('customer', change.changed)) {
             void notifyTaskLinks('customer', id, `✏️ ${change.content}`)
@@ -84,14 +84,14 @@ export const Route = createFileRoute('/api/customers/$id')({
         return ok(updated)
       },
 
-      DELETE: ({
+      DELETE: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const id = Number(params.id)
         const g = requireCustomer(user, id)
         if (g.deny) return g.deny

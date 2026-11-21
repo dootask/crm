@@ -9,14 +9,14 @@ import type { TaskLink } from '#/lib/types'
 export const Route = createFileRoute('/api/task-links/$id')({
   server: {
     handlers: {
-      DELETE: ({
+      DELETE: async ({
         request,
         params,
       }: {
         request: Request
         params: { id: string }
       }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         const link = getDb()
           .prepare('SELECT * FROM task_links WHERE id = ?')
           .get(Number(params.id)) as TaskLink | undefined

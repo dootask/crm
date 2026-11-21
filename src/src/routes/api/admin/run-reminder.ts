@@ -8,7 +8,7 @@ export const Route = createFileRoute('/api/admin/run-reminder')({
   server: {
     handlers: {
       POST: async ({ request }: { request: Request }) => {
-        const user = resolveUser(request)
+        const user = await resolveUser(request)
         if (!user.isAdmin) return forbidden()
         return ok(await runFollowReminder())
       },

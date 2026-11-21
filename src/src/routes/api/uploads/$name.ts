@@ -9,7 +9,7 @@ import { resolveUploadPath, sniffImageType } from '#/lib/uploads'
 export const Route = createFileRoute('/api/uploads/$name')({
   server: {
     handlers: {
-      GET: ({
+      GET: async ({
         request,
         params,
       }: {

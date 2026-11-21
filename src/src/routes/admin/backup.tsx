@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Download, HardDriveDownload, RotateCcw, Trash2 } from 'lucide-react'
-import { api, ApiError, getAuthUserId } from '#/lib/api'
-import { confirmDialog, downloadViaDooTask } from '#/lib/dootask'
+import { api, ApiError } from '#/lib/api'
+import { confirmDialog, downloadFile } from '#/lib/dootask'
 import { messageError, messageSuccess } from '#/lib/message'
 import { formatDateTime } from '#/lib/format'
 import { AdminGate } from '#/components/admin/admin-gate.tsx'
@@ -77,10 +77,14 @@ function BackupManager() {
   }
 
   async function handleDownload(name: string) {
-    const uid = getAuthUserId()
-    const base = `${window.location.origin}/apps/crm/api/admin/backups/${encodeURIComponent(name)}`
-    const url = uid != null ? `${base}?uid=${uid}` : base
-    await downloadViaDooTask(url)
+    try {
+      const { url } = await api<{ url: string }>(
+        `/admin/backups/${encodeURIComponent(name)}`,
+      )
+      await downloadFile(url)
+    } catch (e) {
+      messageError(e instanceof ApiError ? e.message : '下载失败')
+    }
   }
 
   async function handleRestore(name: string) {

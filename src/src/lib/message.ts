@@ -1,22 +1,15 @@
-// 统一的消息提示，封装 @dootask/tools 的 message* 方法。
-// 浏览器侧动态 import 避免 SSR 触碰 window；非 DooTask 宿主（独立模式）降级到控制台。
+// 统一的轻提示：在 DooTask 里走它的原生 toast；直接用浏览器打开（独立模式）时降级到控制台。
+import { hostedTools } from '#/lib/dootask'
 
 type MessageKind = 'success' | 'error' | 'warning' | 'info'
 
 async function show(kind: MessageKind, text: string): Promise<void> {
-  try {
-    const tools = await import('@dootask/tools')
-    if (!(await tools.isMicroApp())) {
-      console.log(`[${kind}] ${text}`)
-      return
-    }
-    if (kind === 'success') await tools.messageSuccess(text)
-    else if (kind === 'error') await tools.messageError(text)
-    else if (kind === 'warning') await tools.messageWarning(text)
-    else await tools.messageInfo(text)
-  } catch {
+  const tools = await hostedTools()
+  if (!tools) {
     console.log(`[${kind}] ${text}`)
+    return
   }
+  await tools.toast[kind](text)
 }
 
 export const messageSuccess = (text: string) => show('success', text)

@@ -1,4 +1,5 @@
 import type { AuthUser } from '#/lib/types'
+import { verifyUserToken } from '#/lib/dootask-server'
 
 function adminIds(): Array<number> {
   return (process.env.CRM_ADMIN_USER_IDS || '')
@@ -8,42 +9,35 @@ function adminIds(): Array<number> {
 }
 
 /**
- * 解析当前请求用户。
- * - 前端 apiFetch 会带上 `x-user-id`（来自 @dootask/tools 的 getUserInfo），服务端据此判定身份与归属。
- * - 管理员 = 用户 ID 在 CRM_ADMIN_USER_IDS 中；未配置管理员时所有人按管理员处理（单人/演示场景）。
- * - 已配置管理员却拿不到身份（缺 x-user-id/uid）时，视为匿名（userId=0、非管理员、无归属），
- *   而**不再**回退成「第一个管理员」——否则任何漏带身份头的请求（含前端握手前的抢跑请求、
- *   直接 curl）都会被当成管理员而看到全部数据。
- *
- * 注：插件运行在 DooTask iframe 内、已由主程序鉴权，这里采用「信任前端传入的 user-id」
- * 的轻量模型（与官方 asset-hub 一致）。如需更强校验，可在此用 dootask-server 的
- * DooTaskClient 以 x-user-token 反查主程序确认身份。
+ * 取请求里的应用令牌（`Authorization: Bearer <token>`）。
+ * 来源：插件页面经 SDK getAppToken() 取得后带上；`doo app call` / AI 调用由应用商店为当前用户签发后转发。
  */
-export function resolveUser(request: Request): AuthUser {
-  let raw = request.headers.get('x-user-id')
-  // 浏览器直接下载（@dootask/tools downloadUrl 发起的 GET）无法带自定义头，
-  // 退而从查询参数 ?uid= 取身份；与「信任前端传入 user-id」的轻量模型一致。
-  if (!raw) {
-    try {
-      raw = new URL(request.url).searchParams.get('uid')
-    } catch {
-      /* URL 解析失败忽略 */
+export function tokenFrom(request: Request): string | null {
+  const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')
+  return m ? m[1] : null
+}
+
+/**
+ * 解析当前请求用户。
+ * - 身份以「令牌反查」为准：凭应用令牌调主程序 `/api/users/info` 反查真实 userid（见 dootask-server.verifyUserToken）。
+ * - 管理员 = 用户 ID 在 CRM_ADMIN_USER_IDS 中；未配置管理员时所有已认证用户按管理员处理（单人/演示场景）。
+ * - 无有效令牌：生产环境一律匿名（userId=0、非管理员、无归属，看不到任何数据）；
+ *   仅本地开发（非 production）回退到管理员名单首个用户（未配置则种子用户 1），便于离线查看。
+ */
+export async function resolveUser(request: Request): Promise<AuthUser> {
+  const admins = adminIds()
+  const verified = await verifyUserToken(tokenFrom(request))
+  if (verified) {
+    return {
+      userId: verified.userid,
+      isAdmin: admins.length === 0 || admins.includes(verified.userid),
     }
   }
-  const parsed = raw ? parseInt(raw, 10) : NaN
-  const admins = adminIds()
-
-  // 未配置管理员：单人/演示/无头本地场景，所有人按管理员处理，缺身份回退到种子用户（1）。
-  if (admins.length === 0) {
-    return { userId: Number.isFinite(parsed) ? parsed : 1, isAdmin: true }
+  if (process.env.NODE_ENV !== 'production') {
+    const fallback = admins[0] ?? 1
+    return { userId: fallback, isAdmin: true }
   }
-
-  // 已配置管理员：必须能识别出用户身份。缺失/非法一律按匿名处理——
-  // userId=0 不匹配任何真实归属（owner_id ≥ 1），isAdmin=false，看不到任何数据。
-  if (!Number.isFinite(parsed)) {
-    return { userId: 0, isAdmin: false }
-  }
-  return { userId: parsed, isAdmin: admins.includes(parsed) }
+  return { userId: 0, isAdmin: false }
 }
 
 /** 是否可访问/修改某条归属 ownerId 的数据。 */

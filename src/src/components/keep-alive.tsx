@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { useRouterState } from '@tanstack/react-router'
+import { ClientOnly, useRouterState } from '@tanstack/react-router'
 import { DashboardView } from '#/components/views/dashboard'
 import { CustomersView } from '#/components/views/customers-list'
 import { OpportunitiesView } from '#/components/views/opportunities-list'
 
 // 三个列表视图常驻挂载，按当前路径显隐切换（类似 Vue keep-alive）。
 // 详情页（/customers/$id 等）走 __root 的 Outlet，单独渲染，不在这里。
+// 只在浏览器里渲染：视图的分页、简洁 / 详细等存在本机，服务端渲染出的默认值和本机值对不上，
+// 水合时 React 不会改正按钮高亮（刷新后「详细」列表配「简洁」高亮）。首屏本来就是骨架，不影响观感。
 const VIEWS = [
   { path: '/', Comp: DashboardView },
   { path: '/customers', Comp: CustomersView },
@@ -36,7 +38,7 @@ export function KeepAliveViews() {
   }, [pathname])
 
   return (
-    <>
+    <ClientOnly>
       {VIEWS.map(({ path, Comp }) => {
         const active = pathname === path
         return (
@@ -45,7 +47,7 @@ export function KeepAliveViews() {
           </div>
         )
       })}
-    </>
+    </ClientOnly>
   )
 }
 

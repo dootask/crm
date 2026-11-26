@@ -214,7 +214,9 @@ export function OpportunitiesView({ active }: { active: boolean }) {
       {error && <ErrorBar message={error} />}
 
       {list === null ? (
-        <ListSkeleton />
+        <div className="rounded-2xl bg-card p-1.5">
+          <ListSkeleton divided />
+        </div>
       ) : list.length === 0 ? (
         <EmptyState
           title="暂无商机"
@@ -222,7 +224,7 @@ export function OpportunitiesView({ active }: { active: boolean }) {
         />
       ) : (
         <>
-          <ul className="space-y-0.5">
+          <ul className="list-divided rounded-2xl bg-card p-1.5">
             {list.map((o) => (
               <li key={o.id}>
                 <Link

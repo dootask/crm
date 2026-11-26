@@ -52,9 +52,16 @@ export function Loading({
 }
 
 /** 列表骨架：rows 行，每行标题 + 一行说明，和真列表行同高 */
-export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+export function ListSkeleton({
+  rows = 6,
+  divided = false,
+}: {
+  rows?: number
+  /** 行间有分割线（客户 / 商机列表、仪表盘待跟进） */
+  divided?: boolean
+}) {
   return (
-    <Loading className="space-y-1">
+    <Loading className={divided ? 'list-divided' : 'space-y-1'}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="space-y-2 px-3 py-3">
           <Bone className="h-4 w-48 max-w-2/3" />

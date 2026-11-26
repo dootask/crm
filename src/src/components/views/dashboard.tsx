@@ -68,9 +68,17 @@ function DashboardSkeleton() {
       </div>
       <div className="space-y-3 rounded-2xl bg-card p-5">
         <Bone className="h-5 w-20" />
-        {Array.from({ length: 4 }, (_, i) => (
-          <Bone key={i} className="h-11 w-full rounded-lg" />
-        ))}
+        <div className="list-divided -mx-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+              <Bone className="size-4 shrink-0" />
+              <div className="flex-1 space-y-1.5">
+                <Bone className="h-4 w-40 max-w-2/3" />
+                <Bone className="h-3 w-56 max-w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </Loading>
   )
@@ -193,7 +201,7 @@ export function DashboardView({ active }: { active: boolean }) {
                   hint="去客户或商机里记录下次跟进时间"
                 />
               ) : (
-                <ul className="-mx-3 space-y-0.5">
+                <ul className="list-divided -mx-3">
                   {items.map((item) => {
                     const Icon = item.kind === 'customer' ? Users : Target
                     const overdue = item.overdue === 1

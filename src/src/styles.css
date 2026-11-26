@@ -242,6 +242,30 @@
   }
 }
 
+/*
+ * 列表浅分割线：左右各缩进 12px（和行的 px-3、圆角悬停底对齐，线不超出圆角弧度）；
+ * 悬停行上下两条线隐去，免得压在灰底上
+ */
+@utility list-divided {
+  & > * + * {
+    position: relative;
+  }
+  & > * + *::before {
+    content: '';
+    position: absolute;
+    inset-inline: --spacing(3);
+    top: 0;
+    height: 1px;
+    background: color-mix(in oklab, var(--color-border) 60%, transparent);
+    pointer-events: none;
+    transition: opacity 150ms;
+  }
+  & > :hover::before,
+  & > :hover + *::before {
+    opacity: 0;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -327,23 +351,4 @@
     var(--capsule-right),
     calc(var(--capsule-inset) - max(0px, (100vw - 64rem) / 2))
   );
-}
-
-/* 骨架色块：前 300ms 不显示（数据很快回来时不闪骨架，直接出内容），之后淡入再呼吸 */
-@utility animate-bone {
-  animation:
-    bone-in 200ms ease-out 300ms both,
-    bone-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 500ms infinite;
-}
-
-@keyframes bone-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes bone-pulse {
-  50% {
-    opacity: 0.5;
-  }
 }

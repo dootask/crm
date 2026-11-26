@@ -194,12 +194,14 @@ export function CustomersView({ active }: { active: boolean }) {
       {error && <ErrorBar message={error} />}
 
       {loading ? (
-        <ListSkeleton />
+        <div className="rounded-2xl bg-card p-1.5">
+          <ListSkeleton divided />
+        </div>
       ) : list.length === 0 ? (
         <EmptyState title="暂无客户" hint="点击右上角「新建客户」开始录入" />
       ) : (
         <>
-          <ul className="space-y-0.5">
+          <ul className="list-divided rounded-2xl bg-card p-1.5">
             {list.map((c) => {
               const overdue = isOverdue(c.next_follow_at)
               const tags = splitTags(c.tags)

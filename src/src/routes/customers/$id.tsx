@@ -7,6 +7,7 @@ import type {
   Customer,
   CustomerStatus,
   FollowUp,
+  UserLite,
   Opportunity,
   OpportunityStage,
   TaskLink,
@@ -16,8 +17,9 @@ import {
   useOpportunityStageOptions,
 } from '#/lib/use-options'
 import { formatDateTime, formatMoney, isOverdue } from '#/lib/format'
-import { useUserNames } from '#/lib/use-users'
-import { pickUsers } from '#/lib/dootask'
+import { useUsers } from '#/lib/use-users'
+import { confirmDialog, pickUsers } from '#/lib/dootask'
+import { useDraft } from '#/lib/draft'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
@@ -54,7 +56,8 @@ import {
   ToneDot,
 } from '#/components/ui/badge.tsx'
 import type { Tone } from '#/components/ui/badge.tsx'
-import { Loading } from '#/components/ui/misc'
+import { DetailSkeleton, DraftNotice, ErrorBar } from '#/components/ui/misc'
+import { UserChip } from '#/components/ui/user-chip'
 import { BreadcrumbBar } from '#/components/detail/breadcrumb-bar.tsx'
 import { OwnerInlineEdit } from '#/components/detail/owner-field.tsx'
 import { InlineDateEdit } from '#/components/detail/inline-date-field.tsx'
@@ -113,7 +116,7 @@ function CustomerDetailPage() {
     for (const o of data.opportunities) ownerIds.push(o.owner_id)
     for (const f of data.follow_ups) ownerIds.push(f.follow_by)
   }
-  const nameOf = useUserNames(ownerIds)
+  const userOf = useUsers(ownerIds)
 
   if (error) {
     return (
@@ -121,9 +124,7 @@ function CustomerDetailPage() {
         <BreadcrumbBar
           items={[{ label: '客户', to: '/customers' }, { label: '详情' }]}
         />
-        <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
-        </div>
+        <ErrorBar message={error} />
       </div>
     )
   }
@@ -134,7 +135,7 @@ function CustomerDetailPage() {
         <BreadcrumbBar
           items={[{ label: '客户', to: '/customers' }, { label: '详情' }]}
         />
-        <Loading />
+        <DetailSkeleton />
       </div>
     )
   }
@@ -142,7 +143,12 @@ function CustomerDetailPage() {
   const { customer } = data
 
   async function del() {
-    if (!window.confirm('确定删除该客户？此操作不可撤销。')) return
+    const ok = await confirmDialog({
+      title: '删除客户',
+      content: `确定删除客户「${customer.name}」？此操作不可撤销。`,
+      okText: '删除',
+    })
+    if (!ok) return
     try {
       await api(`/customers/${id}`, { method: 'DELETE' })
       messageSuccess('客户已删除')
@@ -182,14 +188,14 @@ function CustomerDetailPage() {
       <CustomerInfoCard
         id={id}
         customer={customer}
-        nameOf={nameOf}
+        userOf={userOf}
         onChanged={reload}
       />
       <ContactsCard id={id} contacts={data.contacts} onChanged={reload} />
       <OpportunitiesCard
         id={id}
         opportunities={data.opportunities}
-        nameOf={nameOf}
+        userOf={userOf}
         onChanged={reload}
       />
       <TaskLinksSection
@@ -203,7 +209,7 @@ function CustomerDetailPage() {
         ref={followRef}
         customerId={Number(id)}
         followUps={data.follow_ups}
-        nameOf={nameOf}
+        userOf={userOf}
         onChanged={reload}
       />
     </div>
@@ -230,12 +236,12 @@ function InfoItem({
 function CustomerInfoCard({
   id,
   customer,
-  nameOf,
+  userOf,
   onChanged,
 }: {
   id: string
   customer: Customer
-  nameOf: (id: number) => string
+  userOf: (id: number) => UserLite
   onChanged: () => void
 }) {
   const [statusBusy, setStatusBusy] = useState(false)
@@ -290,7 +296,7 @@ function CustomerInfoCard({
         <InfoItem label="负责人">
           <OwnerInlineEdit
             ownerId={customer.owner_id}
-            nameOf={nameOf}
+            userOf={userOf}
             onChange={async (oid) => {
               try {
                 await api<Customer>(`/customers/${id}`, {
@@ -348,6 +354,26 @@ function CustomerInfoCard({
   )
 }
 
+interface CustomerEditForm {
+  name: string
+  company: string
+  source: string
+  tags: string
+  note: string
+  nextFollowAt?: string
+}
+
+function customerEditForm(customer: Customer): CustomerEditForm {
+  return {
+    name: customer.name,
+    company: customer.company ?? '',
+    source: customer.source ?? '',
+    tags: customer.tags ?? '',
+    note: customer.note ?? '',
+    nextFollowAt: customer.next_follow_at?.slice(0, 10),
+  }
+}
+
 function EditCustomerDialog({
   id,
   customer,
@@ -357,33 +383,30 @@ function EditCustomerDialog({
   customer: Customer
   onSaved: () => void
 }) {
+  const pristine = customerEditForm(customer)
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState(customer.name)
-  const [company, setCompany] = useState(customer.company ?? '')
-  const [source, setSource] = useState(customer.source ?? '')
-  const [tags, setTags] = useState(customer.tags ?? '')
-  const [note, setNote] = useState(customer.note ?? '')
-  const [nextFollowAt, setNextFollowAt] = useState<string | undefined>(
-    customer.next_follow_at ? customer.next_follow_at.slice(0, 10) : undefined,
-  )
+  const [form, setForm] = useState(pristine)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<CustomerEditForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { name, company, source, tags, note } = form
 
+  // 打开时先填当前资料，再由草稿填回上次没保存的修改（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setName(customer.name)
-    setCompany(customer.company ?? '')
-    setSource(customer.source ?? '')
-    setTags(customer.tags ?? '')
-    setNote(customer.note ?? '')
-    setNextFollowAt(
-      customer.next_follow_at
-        ? customer.next_follow_at.slice(0, 10)
-        : undefined,
-    )
+    setForm(pristine)
     setError(null)
     setSubmitting(false)
-  }, [open, customer])
+    // 只在打开时取当下的资料；开着时资料刷新不覆盖正在改的内容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const draft = useDraft(
+    open ? `customer:edit:${id}` : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function submit() {
     if (!name.trim()) {
@@ -401,9 +424,10 @@ function EditCustomerDialog({
           source: source.trim() || null,
           tags: tags.trim() || null,
           note: note.trim() || null,
-          next_follow_at: nextFollowAt || null,
+          next_follow_at: form.nextFollowAt || null,
         },
       })
+      draft.discard()
       setOpen(false)
       onSaved()
     } catch (e) {
@@ -425,34 +449,44 @@ function EditCustomerDialog({
           <DialogTitle>编辑客户</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="客户名 *">
             <Input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => patch({ name: e.target.value })}
               autoFocus
             />
           </Field>
           <Field label="公司">
             <Input
               value={company}
-              onChange={(e) => setCompany(e.target.value)}
+              onChange={(e) => patch({ company: e.target.value })}
             />
           </Field>
           <Field label="来源">
-            <Input value={source} onChange={(e) => setSource(e.target.value)} />
+            <Input
+              value={source}
+              onChange={(e) => patch({ source: e.target.value })}
+            />
           </Field>
           <Field label="标签（逗号分隔）">
-            <Input value={tags} onChange={(e) => setTags(e.target.value)} />
+            <Input
+              value={tags}
+              onChange={(e) => patch({ tags: e.target.value })}
+            />
           </Field>
           <Field label="下次跟进时间">
             <DatePicker
-              value={nextFollowAt}
-              onChange={setNextFollowAt}
+              value={form.nextFollowAt}
+              onChange={(v) => patch({ nextFollowAt: v })}
               placeholder="下次跟进时间"
             />
           </Field>
           <Field label="备注">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              value={note}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
           </Field>
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
@@ -490,7 +524,12 @@ function ContactsCard({
   }
 
   async function del(c: Contact) {
-    if (!window.confirm(`删除联系人「${c.name}」？`)) return
+    const ok = await confirmDialog({
+      title: '删除联系人',
+      content: `确定删除联系人「${c.name}」？`,
+      okText: '删除',
+    })
+    if (!ok) return
     try {
       await api(`/contacts/${c.id}`, { method: 'DELETE' })
       onChanged()
@@ -515,9 +554,12 @@ function ContactsCard({
         {contacts.length === 0 ? (
           <p className="text-sm text-muted-foreground">暂无联系人</p>
         ) : (
-          <ul className="divide-y">
+          <ul className="-mx-3 space-y-0.5">
             {contacts.map((c) => (
-              <li key={c.id} className="flex items-start gap-3 py-3 first:pt-0">
+              <li
+                key={c.id}
+                className="flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-fill"
+              >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{c.name}</span>
@@ -568,6 +610,26 @@ function ContactsCard({
   )
 }
 
+interface ContactForm {
+  name: string
+  title: string
+  phone: string
+  email: string
+  note: string
+  isPrimary: boolean
+}
+
+function contactForm(contact: Contact | null): ContactForm {
+  return {
+    name: contact?.name ?? '',
+    title: contact?.title ?? '',
+    phone: contact?.phone ?? '',
+    email: contact?.email ?? '',
+    note: contact?.note ?? '',
+    isPrimary: contact?.is_primary === 1,
+  }
+}
+
 function ContactDialog({
   open,
   onOpenChange,
@@ -581,26 +643,33 @@ function ContactDialog({
   contact: Contact | null
   onSaved: () => void
 }) {
-  const [name, setName] = useState('')
-  const [title, setTitle] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [note, setNote] = useState('')
-  const [isPrimary, setIsPrimary] = useState(false)
+  const pristine = contactForm(contact)
+  const [form, setForm] = useState(pristine)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<ContactForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { name, title, phone, email, note, isPrimary } = form
 
+  // 打开时先填联系人（新增为空），再由草稿填回上次没保存的内容（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setName(contact?.name ?? '')
-    setTitle(contact?.title ?? '')
-    setPhone(contact?.phone ?? '')
-    setEmail(contact?.email ?? '')
-    setNote(contact?.note ?? '')
-    setIsPrimary(contact?.is_primary === 1)
+    setForm(pristine)
     setError(null)
     setSubmitting(false)
+    // 只在打开、换联系人时重置
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contact])
+  const draft = useDraft(
+    open
+      ? contact
+        ? `contact:edit:${contact.id}`
+        : `contact:new:${customerId}`
+      : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function submit() {
     if (!name.trim()) {
@@ -626,6 +695,7 @@ function ContactDialog({
           json: { customer_id: Number(customerId), ...payload },
         })
       }
+      draft.discard()
       onSaved()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '保存失败')
@@ -640,32 +710,45 @@ function ContactDialog({
           <DialogTitle>{contact ? '编辑联系人' : '新增联系人'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="姓名 *">
             <Input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => patch({ name: e.target.value })}
               autoFocus
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="职位">
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+              <Input
+                value={title}
+                onChange={(e) => patch({ title: e.target.value })}
+              />
             </Field>
             <Field label="电话">
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Input
+                value={phone}
+                onChange={(e) => patch({ phone: e.target.value })}
+              />
             </Field>
           </div>
           <Field label="邮箱">
-            <Input value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input
+              value={email}
+              onChange={(e) => patch({ email: e.target.value })}
+            />
           </Field>
           <Field label="备注">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              value={note}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
           </Field>
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={isPrimary}
-              onChange={(e) => setIsPrimary(e.target.checked)}
+              onChange={(e) => patch({ isPrimary: e.target.checked })}
               className="size-4 rounded border-input"
             />
             设为主要联系人
@@ -687,12 +770,12 @@ function ContactDialog({
 function OpportunitiesCard({
   id,
   opportunities,
-  nameOf,
+  userOf,
   onChanged,
 }: {
   id: string
   opportunities: Array<Opportunity>
-  nameOf: (id: number) => string
+  userOf: (id: number) => UserLite
   onChanged: () => void
 }) {
   return (
@@ -707,13 +790,13 @@ function OpportunitiesCard({
         {opportunities.length === 0 ? (
           <p className="text-sm text-muted-foreground">暂无商机</p>
         ) : (
-          <ul className="divide-y">
+          <ul className="-mx-3 space-y-0.5">
             {opportunities.map((o) => (
               <li key={o.id}>
                 <Link
                   to="/opportunities/$id"
                   params={{ id: String(o.id) }}
-                  className="-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 transition hover:bg-accent/50"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2.5 transition-colors outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <span className="min-w-32 flex-1 font-medium">{o.title}</span>
                   <StageBadge stage={o.stage} />
@@ -721,9 +804,10 @@ function OpportunitiesCard({
                   <span className="text-sm text-muted-foreground">
                     {formatMoney(o.amount)}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {nameOf(o.owner_id)}
-                  </span>
+                  <UserChip
+                    user={userOf(o.owner_id)}
+                    className="text-xs text-muted-foreground"
+                  />
                 </Link>
               </li>
             ))}
@@ -734,6 +818,15 @@ function OpportunitiesCard({
   )
 }
 
+interface OpportunityForm {
+  title: string
+  stage: OpportunityStage
+  amount: string
+  expectedCloseAt?: string
+  /** null = 默认当前用户；0 = 独立模式手动输入 ID */
+  ownerId: number | null
+}
+
 function NewOpportunityDialog({
   customerId,
   onCreated,
@@ -742,39 +835,44 @@ function NewOpportunityDialog({
   onCreated: () => void
 }) {
   const stageOptions = useOpportunityStageOptions()
-  const defaultStage = stageOptions[0]?.value ?? 'initial'
+  const pristine: OpportunityForm = {
+    title: '',
+    stage: stageOptions[0]?.value ?? 'initial',
+    amount: '',
+    ownerId: null,
+  }
   const [open, setOpen] = useState(false)
-  const [title, setTitle] = useState('')
-  const [stage, setStage] = useState<OpportunityStage>(defaultStage)
-  const [amount, setAmount] = useState('')
-  const [expectedCloseAt, setExpectedCloseAt] = useState<string | undefined>(
-    undefined,
-  )
-  const [ownerId, setOwnerId] = useState<number | null>(null)
+  const [form, setForm] = useState(pristine)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<OpportunityForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { title, stage, amount, ownerId } = form
 
-  const nameOf = useUserNames(ownerId != null && ownerId > 0 ? [ownerId] : [])
+  const userOf = useUsers(ownerId != null && ownerId > 0 ? [ownerId] : [])
 
+  // 打开时先回到空表单，再由草稿填回上次没提交的内容（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setTitle('')
-    setStage(defaultStage)
-    setAmount('')
-    setExpectedCloseAt(undefined)
-    setOwnerId(null)
+    setForm(pristine)
     setError(null)
     setSubmitting(false)
-    // 仅在对话框开关时重置；defaultStage 取打开当下的值，不随其变化重跑。
+    // 仅在对话框开关时重置；默认阶段取打开当下的值，不随其变化重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  const draft = useDraft(
+    open ? `opportunity:new:${customerId}` : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function pickOwner() {
     const res = await pickUsers({ multiple: false })
     if (res.status === 'picked') {
-      setOwnerId(res.ids[0])
+      patch({ ownerId: res.ids[0] })
     } else if (res.status === 'standalone') {
-      setOwnerId(0)
+      patch({ ownerId: 0 })
     }
     // cancelled：不处理
   }
@@ -799,10 +897,11 @@ function NewOpportunityDialog({
           title: title.trim(),
           stage,
           amount: amountNum,
-          expected_close_at: expectedCloseAt || undefined,
+          expected_close_at: form.expectedCloseAt || undefined,
           owner_id: ownerId && ownerId > 0 ? ownerId : undefined,
         },
       })
+      draft.discard()
       setOpen(false)
       onCreated()
     } catch (e) {
@@ -824,16 +923,17 @@ function NewOpportunityDialog({
           <DialogTitle>新建商机</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="标题 *">
             <Input
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => patch({ title: e.target.value })}
               autoFocus
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="阶段">
-              <Select value={stage} onValueChange={(v) => setStage(v)}>
+              <Select value={stage} onValueChange={(v) => patch({ stage: v })}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -851,14 +951,14 @@ function NewOpportunityDialog({
               <Input
                 type="number"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => patch({ amount: e.target.value })}
               />
             </Field>
           </div>
           <Field label="预计成交时间">
             <DatePicker
-              value={expectedCloseAt}
-              onChange={setExpectedCloseAt}
+              value={form.expectedCloseAt}
+              onChange={(v) => patch({ expectedCloseAt: v })}
               placeholder="预计成交时间"
             />
           </Field>
@@ -869,7 +969,7 @@ function NewOpportunityDialog({
                 placeholder="负责人用户 ID（留空=当前用户）"
                 onChange={(e) => {
                   const n = Number(e.target.value)
-                  setOwnerId(Number.isFinite(n) && n > 0 ? n : 0)
+                  patch({ ownerId: Number.isFinite(n) && n > 0 ? n : 0 })
                 }}
               />
             ) : (
@@ -883,14 +983,14 @@ function NewOpportunityDialog({
                   选择负责人
                 </Button>
                 <span className="text-sm text-muted-foreground">
-                  {ownerId == null ? '默认当前用户' : nameOf(ownerId)}
+                  {ownerId == null ? '默认当前用户' : userOf(ownerId).nickname}
                 </span>
                 {ownerId != null && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setOwnerId(null)}
+                    onClick={() => patch({ ownerId: null })}
                   >
                     清除
                   </Button>

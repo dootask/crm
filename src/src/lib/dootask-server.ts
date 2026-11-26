@@ -12,6 +12,21 @@ import {
 const SERVER = process.env.DOOTASK_SERVER || 'http://nginx'
 const cache = new Map<number, UserLite>()
 
+/**
+ * 把服务端取到的 userimg 换成浏览器（iframe 同域）能加载的地址：
+ * 经 http://nginx 取到的常是内部源绝对地址或 `{{RemoteURL}}` 占位，剥成同域 `/...`；公网地址原样保留。
+ */
+function normalizeAvatar(raw?: string): string | undefined {
+  let s = raw?.trim()
+  if (!s) return undefined
+  s = s.replace(/^\{\{RemoteURL\}\}\/?/, '/')
+  const serverOrigin = SERVER.replace(/\/+$/, '')
+  if (serverOrigin && s.startsWith(serverOrigin))
+    s = s.slice(serverOrigin.length)
+  s = s.replace(/^https?:\/\/(nginx|localhost|127\.0\.0\.1)(:\d+)?/i, '')
+  return s || undefined
+}
+
 // DooTaskClient 暴露通用 get/post（应用令牌以 Authorization: Bearer 发送、解包 data）与部分类型化方法。
 // 这里只声明用到的，避免与 SDK 类型耦合。
 type DTClient = {
@@ -21,6 +36,7 @@ type DTClient = {
     userid: number
     nickname?: string
     email?: string
+    userimg?: string
   }>
   getUserInfo: (noCache?: boolean) => Promise<{
     userid: number
@@ -42,8 +58,9 @@ type DTClient = {
 async function makeClient(token: string): Promise<DTClient | null> {
   try {
     const mod = await import('@dootask/tools')
-    const Ctor = (mod as unknown as { DooTaskClient: new (o: unknown) => DTClient })
-      .DooTaskClient
+    const Ctor = (
+      mod as unknown as { DooTaskClient: new (o: unknown) => DTClient }
+    ).DooTaskClient
     return new Ctor({ token, server: SERVER, timeoutMs: 8000 })
   } catch {
     return null
@@ -117,6 +134,7 @@ export async function resolveUsers(
               userid: id,
               nickname: u.nickname || `用户#${id}`,
               email: u.email,
+              avatar: normalizeAvatar(u.userimg),
             }
             cache.set(id, lite)
             result[id] = lite
@@ -301,13 +319,22 @@ export async function addBotToTask(
   operatorToken: string | null,
 ): Promise<AddBotResult> {
   if (!operatorToken)
-    return { ok: false, reason: 'no_permission', message: '缺少用户凭据，无法将机器人加入任务' }
+    return {
+      ok: false,
+      reason: 'no_permission',
+      message: '缺少用户凭据，无法将机器人加入任务',
+    }
   const bot = await ensureCrmBot(operatorToken)
   if (!bot)
-    return { ok: false, reason: 'bot_unconfigured', message: '无法创建或获取 CRM 机器人（请确认插件能访问主程序）' }
+    return {
+      ok: false,
+      reason: 'bot_unconfigured',
+      message: '无法创建或获取 CRM 机器人（请确认插件能访问主程序）',
+    }
   try {
     const client = await makeClient(operatorToken)
-    if (!client) return { ok: false, reason: 'error', message: '无法连接主程序' }
+    if (!client)
+      return { ok: false, reason: 'error', message: '无法连接主程序' }
     // 取/建任务对话（新任务 dialog 懒创建，此调用会创建并返回 dialog_id）。
     const td = await client.get<{ dialog_id?: number }>(
       '/api/project/task/dialog',
@@ -343,7 +370,10 @@ export async function verifyBotToken(
     if (!client) return null
     const u = await client.getUserInfo(true)
     if (!u.userid) return null
-    return { userid: Number(u.userid), nickname: u.nickname || `用户#${u.userid}` }
+    return {
+      userid: Number(u.userid),
+      nickname: u.nickname || `用户#${u.userid}`,
+    }
   } catch {
     return null
   }

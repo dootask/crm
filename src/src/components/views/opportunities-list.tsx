@@ -11,19 +11,26 @@ import type {
 } from '#/lib/types'
 import { useOpportunityStageOptions } from '#/lib/use-options'
 import { formatDate, formatMoney, isOverdue, plainExcerpt } from '#/lib/format'
-import { useUserNames } from '#/lib/use-users'
+import { useUsers } from '#/lib/use-users'
+import { useDraft } from '#/lib/draft'
 import { pickUsers } from '#/lib/dootask'
 import { messageError } from '#/lib/message'
 import { linkPendingTasks } from '#/components/detail/task-picker-dialog.tsx'
 import type { TaskSelection } from '#/components/detail/task-picker-dialog.tsx'
 import { PendingTaskLinks } from '#/components/detail/pending-task-links.tsx'
 import { useActivate } from '#/components/keep-alive'
-import { PageHeader, Loading, EmptyState } from '#/components/ui/misc'
+import {
+  DraftNotice,
+  EmptyState,
+  ErrorBar,
+  ListSkeleton,
+  PageHeader,
+} from '#/components/ui/misc'
+import { UserChip } from '#/components/ui/user-chip'
 import { Pager, DEFAULT_PAGE_SIZE } from '#/components/ui/pager.tsx'
 import { ViewToggle } from '#/components/ui/view-toggle.tsx'
 import type { ListView } from '#/components/ui/view-toggle.tsx'
 import { usePersistentState } from '#/lib/use-persistent'
-import { Card, CardContent } from '#/components/ui/card.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Field } from '#/components/ui/form-field.tsx'
@@ -146,7 +153,7 @@ export function OpportunitiesView({ active }: { active: boolean }) {
     () => (list ? list.map((o) => o.owner_id) : []),
     [list],
   )
-  const nameOf = useUserNames(ownerIds)
+  const userOf = useUsers(ownerIds)
 
   function customerName(id: number): string {
     return customerMap.get(id) ?? `客户#${id}`
@@ -204,18 +211,10 @@ export function OpportunitiesView({ active }: { active: boolean }) {
         <ViewToggle value={view} onChange={setView} />
       </div>
 
-      {error && (
-        <div className="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+      {error && <ErrorBar message={error} />}
 
       {list === null ? (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <Loading center />
-          </CardContent>
-        </Card>
+        <ListSkeleton />
       ) : list.length === 0 ? (
         <EmptyState
           title="暂无商机"
@@ -223,50 +222,47 @@ export function OpportunitiesView({ active }: { active: boolean }) {
         />
       ) : (
         <>
-          <Card className="py-0">
-            <CardContent className="p-0">
-              <ul className="divide-y">
-                {list.map((o) => (
-                  <li key={o.id}>
-                    <Link
-                      to="/opportunities/$id"
-                      params={{ id: String(o.id) }}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition hover:bg-accent/50"
-                    >
-                      <span className="min-w-40 flex-1 text-[15px] font-medium">
-                        {o.title}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {customerName(o.customer_id)}
-                      </span>
-                      <StageBadge stage={o.stage} />
-                      <OppStatusBadge status={o.status} />
-                      <span className="text-sm">{formatMoney(o.amount)}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {nameOf(o.owner_id)}
-                      </span>
-                      <span
-                        className={
-                          isOverdue(o.next_follow_at)
-                            ? 'text-xs font-medium text-danger-text'
-                            : 'text-xs text-muted-foreground'
-                        }
-                      >
-                        下次跟进：{formatDate(o.next_follow_at)}
-                      </span>
-                      {view === 'detailed' && (
-                        <span className="w-full truncate text-xs text-muted-foreground">
-                          {o.last_follow_content
-                            ? `最近跟进：${plainExcerpt(o.last_follow_content)}（${formatDate(o.last_follow_at ?? null)}）`
-                            : '最近跟进：暂无'}
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+          <ul className="space-y-0.5">
+            {list.map((o) => (
+              <li key={o.id}>
+                <Link
+                  to="/opportunities/$id"
+                  params={{ id: String(o.id) }}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-3 transition-colors outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <span className="min-w-40 flex-1 text-[15px] font-medium">
+                    {o.title}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {customerName(o.customer_id)}
+                  </span>
+                  <StageBadge stage={o.stage} />
+                  <OppStatusBadge status={o.status} />
+                  <span className="text-sm">{formatMoney(o.amount)}</span>
+                  <UserChip
+                    user={userOf(o.owner_id)}
+                    className="text-xs text-muted-foreground"
+                  />
+                  <span
+                    className={
+                      isOverdue(o.next_follow_at)
+                        ? 'text-xs font-medium text-danger-text'
+                        : 'text-xs text-muted-foreground'
+                    }
+                  >
+                    下次跟进：{formatDate(o.next_follow_at)}
+                  </span>
+                  {view === 'detailed' && (
+                    <span className="w-full truncate text-xs text-muted-foreground">
+                      {o.last_follow_content
+                        ? `最近跟进：${plainExcerpt(o.last_follow_content)}（${formatDate(o.last_follow_at ?? null)}）`
+                        : '最近跟进：暂无'}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
           <Pager
             total={total}
             page={page}
@@ -282,56 +278,67 @@ export function OpportunitiesView({ active }: { active: boolean }) {
 
 /* ---------- 新建商机 ---------- */
 
+interface OpportunityForm {
+  customerId: string
+  title: string
+  stage: OpportunityStage
+  amount: string
+  expectedCloseAt?: string
+  nextFollowAt?: string
+  /** null = 默认当前用户 */
+  ownerId: number | null
+  pendingTasks: Array<TaskSelection>
+}
+
 function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
   const stageOptions = useOpportunityStageOptions()
-  const defaultStage = stageOptions[0]?.value ?? 'initial'
+  const pristine: OpportunityForm = {
+    customerId: '',
+    title: '',
+    stage: stageOptions[0]?.value ?? 'initial',
+    amount: '',
+    ownerId: null,
+    pendingTasks: [],
+  }
   const [open, setOpen] = useState(false)
   const [customers, setCustomers] = useState<Array<Customer>>([])
-  const [customerId, setCustomerId] = useState('')
-  const [title, setTitle] = useState('')
-  const [stage, setStage] = useState<OpportunityStage>(defaultStage)
-  const [amount, setAmount] = useState('')
-  const [expectedCloseAt, setExpectedCloseAt] = useState<string | undefined>(
-    undefined,
-  )
-  const [nextFollowAt, setNextFollowAt] = useState<string | undefined>(
-    undefined,
-  )
-  const [ownerId, setOwnerId] = useState<number | null>(null)
-  const [pendingTasks, setPendingTasks] = useState<Array<TaskSelection>>([])
+  const [form, setForm] = useState(pristine)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<OpportunityForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { customerId, title, stage, amount, ownerId } = form
 
-  const nameOf = useUserNames(ownerId != null ? [ownerId] : [])
+  const userOf = useUsers(ownerId != null ? [ownerId] : [])
 
+  // 打开时先回到空表单，再由草稿填回上次没提交的内容（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setCustomerId('')
-    setTitle('')
-    setStage(defaultStage)
-    setAmount('')
-    setExpectedCloseAt(undefined)
-    setNextFollowAt(undefined)
-    setOwnerId(null)
-    setPendingTasks([])
+    setForm(pristine)
     setError(null)
     setBusy(false)
     api<{ items: Array<Customer>; total: number }>('/customers')
       .then((res) => setCustomers(res.items))
       .catch(() => setCustomers([]))
-    // 仅在对话框开关时重置；defaultStage 取打开当下的值，不随其变化重跑。
+    // 仅在对话框开关时重置；默认阶段取打开当下的值，不随其变化重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  const draft = useDraft(
+    open ? 'opportunity:new' : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function pickOwner() {
     const res = await pickUsers({ multiple: false })
     if (res.status === 'picked') {
-      setOwnerId(res.ids[0])
+      patch({ ownerId: res.ids[0] })
     } else if (res.status === 'standalone') {
       const input = window.prompt('请输入负责人用户 ID（留空取消）')
       if (input == null || input.trim() === '') return
       const n = Number(input.trim())
-      if (Number.isFinite(n) && n > 0) setOwnerId(n)
+      if (Number.isFinite(n) && n > 0) patch({ ownerId: n })
     }
     // cancelled：不处理
   }
@@ -360,12 +367,17 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
           title: title.trim(),
           stage,
           amount: amountNum,
-          expected_close_at: expectedCloseAt,
-          next_follow_at: nextFollowAt,
+          expected_close_at: form.expectedCloseAt,
+          next_follow_at: form.nextFollowAt,
           owner_id: ownerId ?? undefined,
         },
       })
-      const failed = await linkPendingTasks('opportunity', opp.id, pendingTasks)
+      draft.discard()
+      const failed = await linkPendingTasks(
+        'opportunity',
+        opp.id,
+        form.pendingTasks,
+      )
       if (failed.length)
         messageError(
           `商机已创建，但 ${failed.length} 个任务关联失败：${failed[0]}`,
@@ -392,8 +404,12 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
           <DialogTitle>新建商机</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="所属客户">
-            <Select value={customerId} onValueChange={setCustomerId}>
+            <Select
+              value={customerId}
+              onValueChange={(v) => patch({ customerId: v })}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="请选择客户" />
               </SelectTrigger>
@@ -410,14 +426,14 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
           <Field label="标题">
             <Input
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => patch({ title: e.target.value })}
               placeholder="商机标题"
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="阶段">
-              <Select value={stage} onValueChange={(v) => setStage(v)}>
+              <Select value={stage} onValueChange={(v) => patch({ stage: v })}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -435,7 +451,7 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
               <Input
                 type="number"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => patch({ amount: e.target.value })}
                 placeholder="0"
               />
             </Field>
@@ -444,15 +460,15 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
           <div className="grid grid-cols-2 gap-3">
             <Field label="预计成交时间">
               <DatePicker
-                value={expectedCloseAt}
-                onChange={setExpectedCloseAt}
+                value={form.expectedCloseAt}
+                onChange={(v) => patch({ expectedCloseAt: v })}
                 placeholder="预计成交时间"
               />
             </Field>
             <Field label="下次跟进时间">
               <DatePicker
-                value={nextFollowAt}
-                onChange={setNextFollowAt}
+                value={form.nextFollowAt}
+                onChange={(v) => patch({ nextFollowAt: v })}
                 placeholder="下次跟进时间"
               />
             </Field>
@@ -469,14 +485,14 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
                 选择负责人
               </Button>
               <span className="text-sm text-muted-foreground">
-                {ownerId == null ? '默认当前用户' : nameOf(ownerId)}
+                {ownerId == null ? '默认当前用户' : userOf(ownerId).nickname}
               </span>
               {ownerId != null && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setOwnerId(null)}
+                  onClick={() => patch({ ownerId: null })}
                 >
                   清除
                 </Button>
@@ -486,8 +502,8 @@ function NewOpportunityDialog({ onCreated }: { onCreated: () => void }) {
 
           <Field label="关联任务（可选）">
             <PendingTaskLinks
-              value={pendingTasks}
-              onChange={setPendingTasks}
+              value={form.pendingTasks}
+              onChange={(v) => patch({ pendingTasks: v })}
               defaultName={title.trim() || undefined}
             />
           </Field>

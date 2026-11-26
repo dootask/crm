@@ -222,13 +222,13 @@ function SearchPane({
             未找到匹配的任务
           </p>
         ) : (
-          <ul className="divide-y">
+          <ul className="space-y-0.5 p-1">
             {hits.map((t) => (
               <li key={t.task_id}>
                 <button
                   type="button"
                   disabled={busy}
-                  className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-fill-hover disabled:opacity-60"
+                  className="flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left hover:bg-fill-hover disabled:opacity-60"
                   onClick={() =>
                     onPick({
                       kind: 'existing',

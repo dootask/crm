@@ -16,7 +16,13 @@ import {
   CardTitle,
 } from '#/components/ui/card.tsx'
 import { ToneBadge } from '#/components/ui/badge.tsx'
-import { EmptyState, Loading, PageHeader } from '#/components/ui/misc.tsx'
+import {
+  Bone,
+  EmptyState,
+  ErrorBar,
+  Loading,
+  PageHeader,
+} from '#/components/ui/misc.tsx'
 import { ApiError, api } from '#/lib/api'
 import { useDooTask } from '#/lib/dootask'
 import { formatDate, formatMoney } from '#/lib/format'
@@ -46,6 +52,28 @@ interface FollowUpsResponse {
   items: Array<FollowUpItem>
   overdue: number
   stats: DashboardStats
+}
+
+/** 加载骨架：五格统计 + 待跟进列表，和真页面同样的块 */
+function DashboardSkeleton() {
+  return (
+    <Loading className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="space-y-2 rounded-2xl bg-card px-5 py-4">
+            <Bone className="h-3 w-16" />
+            <Bone className="h-7 w-20" />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-3 rounded-2xl bg-card p-5">
+        <Bone className="h-5 w-20" />
+        {Array.from({ length: 4 }, (_, i) => (
+          <Bone key={i} className="h-11 w-full rounded-lg" />
+        ))}
+      </div>
+    </Loading>
+  )
 }
 
 function StatCard({
@@ -121,13 +149,9 @@ export function DashboardView({ active }: { active: boolean }) {
       <PageHeader title="仪表盘" description={greeting} />
 
       {error ? (
-        <Card>
-          <CardContent className="py-6 text-sm text-destructive">
-            {error}
-          </CardContent>
-        </Card>
+        <ErrorBar message={error} />
       ) : loading && !data ? (
-        <Loading />
+        <DashboardSkeleton />
       ) : (
         <div className="space-y-5">
           {stats && (
@@ -169,7 +193,7 @@ export function DashboardView({ active }: { active: boolean }) {
                   hint="去客户或商机里记录下次跟进时间"
                 />
               ) : (
-                <ul className="divide-y">
+                <ul className="-mx-3 space-y-0.5">
                   {items.map((item) => {
                     const Icon = item.kind === 'customer' ? Users : Target
                     const overdue = item.overdue === 1
@@ -182,7 +206,7 @@ export function DashboardView({ active }: { active: boolean }) {
                               : '/opportunities/$id'
                           }
                           params={{ id: String(item.id) }}
-                          className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-fill"
+                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-ring/50"
                         >
                           <Icon className="size-4 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1">

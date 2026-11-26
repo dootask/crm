@@ -40,6 +40,8 @@ export interface RichTextEditorHandle {
   focus: () => void
   /** 清空正文（提交成功后调用）。 */
   clear: () => void
+  /** 填入正文（恢复草稿用），不触发 onContentChange；编辑器还没建好时建好后再填 */
+  setContent: (html: string) => void
 }
 
 /** 上传单个文件，返回附件元信息（含图片是否透明）。 */
@@ -169,6 +171,9 @@ export const RichTextEditor = forwardRef<
     }
   }
 
+  /** 编辑器建好前要填的正文 */
+  const pendingContent = useRef<string | null>(null)
+
   const editor = useEditor({
     immediatelyRender: false, // SSR 安全：挂载后再渲染，避免 hydration 不一致
     editable: !disabled,
@@ -197,6 +202,11 @@ export const RichTextEditor = forwardRef<
     },
     onCreate: ({ editor: ed }) => {
       liveRef.current.editor = ed
+      if (pendingContent.current !== null) {
+        ed.commands.setContent(pendingContent.current, { emitUpdate: false })
+        pendingContent.current = null
+        setEmpty(ed.isEmpty)
+      }
     },
     onUpdate: ({ editor: ed }) => {
       setEmpty(ed.isEmpty)
@@ -218,6 +228,14 @@ export const RichTextEditor = forwardRef<
     clear() {
       editor?.commands.clearContent(true)
       setEmpty(true)
+    },
+    setContent(html) {
+      if (!editor) {
+        pendingContent.current = html
+        return
+      }
+      editor.commands.setContent(html, { emitUpdate: false })
+      setEmpty(editor.isEmpty)
     },
   }))
 

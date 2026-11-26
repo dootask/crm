@@ -6,7 +6,12 @@ import {
   useState,
 } from 'react'
 import { Send } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card.tsx'
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card.tsx'
 import { RichTextEditor } from '#/components/ui/rich-text-editor.tsx'
 import type { RichTextEditorHandle } from '#/components/ui/rich-text-editor.tsx'
 import { RichTextContent } from '#/components/ui/rich-text-content.tsx'
@@ -16,13 +21,21 @@ import { ToneBadge } from '#/components/ui/badge.tsx'
 import { Pager } from '#/components/ui/pager.tsx'
 import { api, ApiError } from '#/lib/api'
 import { formatDate, formatDateTime, isOverdue } from '#/lib/format'
-import type { Attachment, FollowUp } from '#/lib/types'
+import { useDraft } from '#/lib/draft'
+import { DraftNotice } from '#/components/ui/misc'
+import { UserChip } from '#/components/ui/user-chip'
+import type { Attachment, FollowUp, UserLite } from '#/lib/types'
 
 /** 正文是否有可提交内容：有文字、含图片、或带附件。 */
 function hasSubmittable(html: string, attachments: Array<Attachment>): boolean {
   if (attachments.length > 0) return true
   if (/<img\b/i.test(html)) return true
-  return html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim().length > 0
+  return (
+    html
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim().length > 0
+  )
 }
 
 export interface FollowUpsHandle {
@@ -31,6 +44,14 @@ export interface FollowUpsHandle {
 
 // 详情页跟进记录每页最多显示的条数。
 const PER_PAGE = 20
+
+interface FollowUpDraft {
+  content: string
+  attachments: Array<Attachment>
+  nextAt?: string
+}
+
+const EMPTY_DRAFT: FollowUpDraft = { content: '', attachments: [] }
 
 /**
  * 跟进记录区（时间线 + 底部内联添加表单）。放在详情页最底部。
@@ -42,11 +63,11 @@ export const FollowUpsSection = forwardRef<
     customerId: number
     opportunityId?: number
     followUps: Array<FollowUp>
-    nameOf: (id: number) => string
+    userOf: (id: number) => UserLite
     onChanged: () => void
   }
 >(function FollowUpsSection(
-  { customerId, opportunityId, followUps, nameOf, onChanged },
+  { customerId, opportunityId, followUps, userOf, onChanged },
   ref,
 ) {
   const [content, setContent] = useState('')
@@ -56,6 +77,30 @@ export const FollowUpsSection = forwardRef<
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const editorRef = useRef<RichTextEditorHandle>(null)
+
+  // 没提交的跟进存草稿；只剩空段落时算空，不存
+  const draft = useDraft<FollowUpDraft>(
+    `follow:${customerId}:${opportunityId ?? 0}`,
+    {
+      content: hasSubmittable(content, []) ? content : '',
+      attachments,
+      nextAt,
+    },
+    EMPTY_DRAFT,
+    (saved) => {
+      editorRef.current?.setContent(saved.content)
+      setContent(saved.content)
+      setAttachments(saved.attachments)
+      setNextAt(saved.nextAt)
+    },
+  )
+
+  function clearForm() {
+    setContent('')
+    setAttachments([])
+    editorRef.current?.clear()
+    setNextAt(undefined)
+  }
 
   // 切换到另一条客户/商机时回到第一页。
   useEffect(() => {
@@ -89,10 +134,8 @@ export const FollowUpsSection = forwardRef<
           next_follow_at: nextAt,
         },
       })
-      setContent('')
-      setAttachments([])
-      editorRef.current?.clear()
-      setNextAt(undefined)
+      // 清空后表单回到初始值，草稿随之删掉，之后再写的照样存
+      clearForm()
       setPage(1)
       onChanged()
     } catch (e) {
@@ -110,6 +153,7 @@ export const FollowUpsSection = forwardRef<
       <CardContent className="space-y-5">
         {/* 顶部内联添加表单（最新记录在上，表单也放最上） */}
         <div className="space-y-2 border-b pb-4">
+          {draft.restored && <DraftNotice onClear={clearForm} />}
           <RichTextEditor
             ref={editorRef}
             onContentChange={setContent}
@@ -142,12 +186,15 @@ export const FollowUpsSection = forwardRef<
               <li key={f.id} className="relative pl-5">
                 <span className="absolute top-1 left-0 size-2 rounded-full bg-primary/60" />
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">
-                    {nameOf(f.follow_by)}
-                  </span>
+                  <UserChip
+                    user={userOf(f.follow_by)}
+                    className="font-medium text-foreground"
+                  />
                   <span>{formatDateTime(f.created_at)}</span>
                   {f.next_follow_at && (
-                    <ToneBadge tone={isOverdue(f.next_follow_at) ? 'red' : 'amber'}>
+                    <ToneBadge
+                      tone={isOverdue(f.next_follow_at) ? 'red' : 'amber'}
+                    >
                       下次：{formatDate(f.next_follow_at)}
                     </ToneBadge>
                   )}

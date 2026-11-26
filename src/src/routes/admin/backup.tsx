@@ -8,8 +8,7 @@ import { formatDateTime } from '#/lib/format'
 import { AdminGate } from '#/components/admin/admin-gate.tsx'
 import { BreadcrumbBar } from '#/components/detail/breadcrumb-bar.tsx'
 import { Button } from '#/components/ui/button.tsx'
-import { Card, CardContent } from '#/components/ui/card.tsx'
-import { EmptyState, Loading, PageHeader } from '#/components/ui/misc.tsx'
+import { EmptyState, ListSkeleton, PageHeader } from '#/components/ui/misc.tsx'
 
 export const Route = createFileRoute('/admin/backup')({ component: BackupPage })
 
@@ -100,7 +99,9 @@ function BackupManager() {
     if (!okGo) return
     setWorking(`restore:${name}`)
     try {
-      await api(`/admin/backups/${encodeURIComponent(name)}`, { method: 'POST' })
+      await api(`/admin/backups/${encodeURIComponent(name)}`, {
+        method: 'POST',
+      })
       messageSuccess('已还原，列表数据将在切换页面后刷新')
     } catch (e) {
       messageError(e instanceof ApiError ? e.message : '还原失败')
@@ -145,69 +146,63 @@ function BackupManager() {
       />
 
       {loading ? (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <Loading center />
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={4} />
       ) : items.length === 0 ? (
-        <EmptyState title="暂无备份" hint="点击右上角「立即备份」生成第一份备份" />
+        <EmptyState
+          title="暂无备份"
+          hint="点击右上角「立即备份」生成第一份备份"
+        />
       ) : (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <ul className="divide-y">
-              {items.map((b) => {
-                const busy =
-                  working === `restore:${b.name}` ||
-                  working === `delete:${b.name}`
-                return (
-                  <li
-                    key={b.name}
-                    className="flex flex-wrap items-center gap-3 px-4 py-3"
+        <ul className="space-y-0.5">
+          {items.map((b) => {
+            const busy =
+              working === `restore:${b.name}` || working === `delete:${b.name}`
+            return (
+              <li
+                key={b.name}
+                className="flex flex-wrap items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-fill"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-sm font-medium">
+                    {b.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTime(b.createdAt)} · {formatBytes(b.size)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDownload(b.name)}
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-sm font-medium">
-                        {b.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDateTime(b.createdAt)} · {formatBytes(b.size)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDownload(b.name)}
-                      >
-                        <Download className="size-4" />
-                        下载
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRestore(b.name)}
-                        disabled={busy}
-                      >
-                        <RotateCcw className="size-4" />
-                        还原
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => handleDelete(b.name)}
-                        disabled={busy}
-                      >
-                        <Trash2 className="size-4" />
-                        删除
-                      </Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+                    <Download className="size-4" />
+                    下载
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleRestore(b.name)}
+                    disabled={busy}
+                  >
+                    <RotateCcw className="size-4" />
+                    还原
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => handleDelete(b.name)}
+                    disabled={busy}
+                  >
+                    <Trash2 className="size-4" />
+                    删除
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )

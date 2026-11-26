@@ -145,4 +145,6 @@ export interface UserLite {
   userid: number
   nickname: string
   email?: string
+  /** 头像地址（主程序 userimg，已换成同域可加载的地址，可能为空） */
+  avatar?: string
 }

@@ -5,10 +5,10 @@ import type { UserLite } from '#/lib/types'
 const globalCache = new Map<number, UserLite>()
 
 /**
- * 解析一批用户 ID 的昵称（负责人展示）。返回 id→昵称 的查询函数。
+ * 解析一批用户 ID（昵称、头像）。返回 id→用户 的查询函数。
  * 结果跨组件缓存，未解析到的回退为「用户#<id>」。
  */
-export function useUserNames(ids: Array<number>) {
+export function useUsers(ids: Array<number>) {
   const [, force] = useState(0)
   const key = [...new Set(ids)].sort((a, b) => a - b).join(',')
 
@@ -33,6 +33,6 @@ export function useUserNames(ids: Array<number>) {
     }
   }, [key])
 
-  return (id: number): string =>
-    globalCache.get(id)?.nickname ?? `用户#${id}`
+  return (id: number): UserLite =>
+    globalCache.get(id) ?? { userid: id, nickname: `用户#${id}` }
 }

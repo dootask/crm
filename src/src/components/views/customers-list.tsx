@@ -5,7 +5,8 @@ import { api, ApiError } from '#/lib/api'
 import type { Customer, CustomerStatus } from '#/lib/types'
 import { useCustomerStatusOptions } from '#/lib/use-options'
 import { formatDate, isOverdue, plainExcerpt } from '#/lib/format'
-import { useUserNames } from '#/lib/use-users'
+import { useUsers } from '#/lib/use-users'
+import { useDraft } from '#/lib/draft'
 import { pickUsers } from '#/lib/dootask'
 import { messageError } from '#/lib/message'
 import { linkPendingTasks } from '#/components/detail/task-picker-dialog.tsx'
@@ -32,14 +33,20 @@ import {
   DialogTrigger,
 } from '#/components/ui/dialog.tsx'
 import { Field } from '#/components/ui/form-field.tsx'
-import { Card, CardContent } from '#/components/ui/card.tsx'
 import {
   CustomerStatusBadge,
   ToneBadge,
   ToneDot,
 } from '#/components/ui/badge.tsx'
 import type { Tone } from '#/components/ui/badge.tsx'
-import { PageHeader, Loading, EmptyState } from '#/components/ui/misc'
+import {
+  DraftNotice,
+  EmptyState,
+  ErrorBar,
+  ListSkeleton,
+  PageHeader,
+} from '#/components/ui/misc'
+import { UserChip } from '#/components/ui/user-chip'
 import { Pager, DEFAULT_PAGE_SIZE } from '#/components/ui/pager.tsx'
 import { ViewToggle } from '#/components/ui/view-toggle.tsx'
 import type { ListView } from '#/components/ui/view-toggle.tsx'
@@ -139,7 +146,7 @@ export function CustomersView({ active }: { active: boolean }) {
     setPage(1)
   }
 
-  const nameOf = useUserNames(list.map((c) => c.owner_id))
+  const userOf = useUsers(list.map((c) => c.owner_id))
 
   return (
     <div>
@@ -184,79 +191,68 @@ export function CustomersView({ active }: { active: boolean }) {
         <ViewToggle value={view} onChange={setView} />
       </div>
 
-      {error && (
-        <div className="mb-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+      {error && <ErrorBar message={error} />}
 
       {loading ? (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <Loading center />
-          </CardContent>
-        </Card>
+        <ListSkeleton />
       ) : list.length === 0 ? (
         <EmptyState title="暂无客户" hint="点击右上角「新建客户」开始录入" />
       ) : (
         <>
-          <Card className="py-0">
-            <CardContent className="p-0">
-              <ul className="divide-y">
-                {list.map((c) => {
-                  const overdue = isOverdue(c.next_follow_at)
-                  const tags = splitTags(c.tags)
-                  return (
-                    <li key={c.id}>
-                      <Link
-                        to="/customers/$id"
-                        params={{ id: String(c.id) }}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition hover:bg-accent/50"
-                      >
-                        <span className="min-w-32 flex-1 text-[15px] font-medium">
-                          {c.name}
-                        </span>
-                        {c.company && (
-                          <span className="text-sm text-muted-foreground">
-                            {c.company}
-                          </span>
-                        )}
-                        <CustomerStatusBadge status={c.status} />
-                        <span className="text-xs text-muted-foreground">
-                          负责人：{nameOf(c.owner_id)}
-                        </span>
-                        <span
-                          className={
-                            overdue
-                              ? 'text-xs font-medium text-danger-text'
-                              : 'text-xs text-muted-foreground'
-                          }
-                        >
-                          下次跟进：{formatDate(c.next_follow_at)}
-                        </span>
-                        {tags.length > 0 && (
-                          <span className="flex flex-wrap gap-1">
-                            {tags.map((t) => (
-                              <ToneBadge key={t} tone="violet">
-                                {t}
-                              </ToneBadge>
-                            ))}
-                          </span>
-                        )}
-                        {view === 'detailed' && (
-                          <span className="w-full truncate text-xs text-muted-foreground">
-                            {c.last_follow_content
-                              ? `最近跟进：${plainExcerpt(c.last_follow_content)}（${formatDate(c.last_follow_at ?? null)}）`
-                              : '最近跟进：暂无'}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </CardContent>
-          </Card>
+          <ul className="space-y-0.5">
+            {list.map((c) => {
+              const overdue = isOverdue(c.next_follow_at)
+              const tags = splitTags(c.tags)
+              return (
+                <li key={c.id}>
+                  <Link
+                    to="/customers/$id"
+                    params={{ id: String(c.id) }}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-3 transition-colors outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <span className="min-w-32 flex-1 text-[15px] font-medium">
+                      {c.name}
+                    </span>
+                    {c.company && (
+                      <span className="text-sm text-muted-foreground">
+                        {c.company}
+                      </span>
+                    )}
+                    <CustomerStatusBadge status={c.status} />
+                    <UserChip
+                      user={userOf(c.owner_id)}
+                      className="text-xs text-muted-foreground"
+                    />
+                    <span
+                      className={
+                        overdue
+                          ? 'text-xs font-medium text-danger-text'
+                          : 'text-xs text-muted-foreground'
+                      }
+                    >
+                      下次跟进：{formatDate(c.next_follow_at)}
+                    </span>
+                    {tags.length > 0 && (
+                      <span className="flex flex-wrap gap-1">
+                        {tags.map((t) => (
+                          <ToneBadge key={t} tone="violet">
+                            {t}
+                          </ToneBadge>
+                        ))}
+                      </span>
+                    )}
+                    {view === 'detailed' && (
+                      <span className="w-full truncate text-xs text-muted-foreground">
+                        {c.last_follow_content
+                          ? `最近跟进：${plainExcerpt(c.last_follow_content)}（${formatDate(c.last_follow_at ?? null)}）`
+                          : '最近跟进：暂无'}
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
           <Pager
             total={total}
             page={page}
@@ -270,6 +266,19 @@ export function CustomersView({ active }: { active: boolean }) {
   )
 }
 
+interface CustomerForm {
+  name: string
+  company: string
+  status: CustomerStatus
+  source: string
+  tags: string
+  note: string
+  /** null = 默认当前用户；0 = 独立模式手动输入 ID */
+  ownerId: number | null
+  nextFollowAt?: string
+  pendingTasks: Array<TaskSelection>
+}
+
 function CreateCustomerDialog({
   open,
   onOpenChange,
@@ -280,47 +289,48 @@ function CreateCustomerDialog({
   onCreated: () => void
 }) {
   const statusOptions = useCustomerStatusOptions()
-  const defaultStatus = statusOptions[0]?.value ?? 'lead'
-  const [name, setName] = useState('')
-  const [company, setCompany] = useState('')
-  const [status, setStatus] = useState<CustomerStatus>(defaultStatus)
-  const [source, setSource] = useState('')
-  const [tags, setTags] = useState('')
-  const [note, setNote] = useState('')
-  const [ownerId, setOwnerId] = useState<number | null>(null)
-  const [nextFollowAt, setNextFollowAt] = useState<string | undefined>(
-    undefined,
-  )
-  const [pendingTasks, setPendingTasks] = useState<Array<TaskSelection>>([])
+  const pristine: CustomerForm = {
+    name: '',
+    company: '',
+    status: statusOptions[0]?.value ?? 'lead',
+    source: '',
+    tags: '',
+    note: '',
+    ownerId: null,
+    pendingTasks: [],
+  }
+  const [form, setForm] = useState(pristine)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<CustomerForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { name, company, status, source, tags, note, ownerId } = form
 
-  const nameOf = useUserNames(ownerId != null ? [ownerId] : [])
+  const userOf = useUsers(ownerId != null && ownerId > 0 ? [ownerId] : [])
 
+  // 打开时先回到空表单，再由草稿填回上次没提交的内容（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setName('')
-    setCompany('')
-    setStatus(defaultStatus)
-    setSource('')
-    setTags('')
-    setNote('')
-    setOwnerId(null)
-    setNextFollowAt(undefined)
-    setPendingTasks([])
+    setForm(pristine)
     setError(null)
     setSubmitting(false)
-    // 仅在对话框开关时重置；defaultStatus 取打开当下的值，不随其变化重跑。
+    // 仅在对话框开关时重置；默认状态取打开当下的值，不随其变化重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  const draft = useDraft(
+    open ? 'customer:new' : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function pickOwner() {
     const res = await pickUsers({ multiple: false })
     if (res.status === 'picked') {
-      setOwnerId(res.ids[0])
+      patch({ ownerId: res.ids[0] })
     } else if (res.status === 'standalone') {
       // 独立模式降级为内联数字输入：用 0 触发输入态。
-      setOwnerId(0)
+      patch({ ownerId: 0 })
     }
     // cancelled：不处理
   }
@@ -344,14 +354,15 @@ function CreateCustomerDialog({
           note: note.trim() || null,
           // 默认不选 = 不传 owner_id（后端回退当前用户）。
           owner_id: ownerId && ownerId > 0 ? ownerId : undefined,
-          next_follow_at: nextFollowAt || undefined,
+          next_follow_at: form.nextFollowAt || undefined,
         },
       })
+      draft.discard()
       // 客户已建好，逐条补关联任务；个别失败不回滚客户，仅提示。
       const failed = await linkPendingTasks(
         'customer',
         customer.id,
-        pendingTasks,
+        form.pendingTasks,
       )
       if (failed.length)
         messageError(
@@ -377,22 +388,26 @@ function CreateCustomerDialog({
           <DialogTitle>新建客户</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="客户名 *">
             <Input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => patch({ name: e.target.value })}
               autoFocus
             />
           </Field>
           <Field label="公司">
             <Input
               value={company}
-              onChange={(e) => setCompany(e.target.value)}
+              onChange={(e) => patch({ company: e.target.value })}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="状态">
-              <Select value={status} onValueChange={(v) => setStatus(v)}>
+              <Select
+                value={status}
+                onValueChange={(v) => patch({ status: v })}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -409,12 +424,15 @@ function CreateCustomerDialog({
             <Field label="来源">
               <Input
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
+                onChange={(e) => patch({ source: e.target.value })}
               />
             </Field>
           </div>
           <Field label="标签（逗号分隔）">
-            <Input value={tags} onChange={(e) => setTags(e.target.value)} />
+            <Input
+              value={tags}
+              onChange={(e) => patch({ tags: e.target.value })}
+            />
           </Field>
           <Field label="负责人">
             {ownerId === 0 ? (
@@ -423,7 +441,7 @@ function CreateCustomerDialog({
                 placeholder="负责人用户 ID（留空=当前用户）"
                 onChange={(e) => {
                   const n = Number(e.target.value)
-                  setOwnerId(Number.isFinite(n) && n > 0 ? n : 0)
+                  patch({ ownerId: Number.isFinite(n) && n > 0 ? n : 0 })
                 }}
               />
             ) : (
@@ -437,14 +455,14 @@ function CreateCustomerDialog({
                   选择负责人
                 </Button>
                 <span className="text-sm text-muted-foreground">
-                  {ownerId == null ? '默认当前用户' : nameOf(ownerId)}
+                  {ownerId == null ? '默认当前用户' : userOf(ownerId).nickname}
                 </span>
                 {ownerId != null && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setOwnerId(null)}
+                    onClick={() => patch({ ownerId: null })}
                   >
                     清除
                   </Button>
@@ -454,18 +472,21 @@ function CreateCustomerDialog({
           </Field>
           <Field label="下次跟进时间">
             <DatePicker
-              value={nextFollowAt}
-              onChange={setNextFollowAt}
+              value={form.nextFollowAt}
+              onChange={(v) => patch({ nextFollowAt: v })}
               placeholder="下次跟进时间"
             />
           </Field>
           <Field label="备注">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+            <Textarea
+              value={note}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
           </Field>
           <Field label="关联任务（可选）">
             <PendingTaskLinks
-              value={pendingTasks}
-              onChange={setPendingTasks}
+              value={form.pendingTasks}
+              onChange={(v) => patch({ pendingTasks: v })}
               defaultName={name.trim() || undefined}
             />
           </Field>

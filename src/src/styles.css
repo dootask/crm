@@ -328,3 +328,22 @@
     calc(var(--capsule-inset) - max(0px, (100vw - 64rem) / 2))
   );
 }
+
+/* 骨架色块：前 300ms 不显示（数据很快回来时不闪骨架，直接出内容），之后淡入再呼吸 */
+@utility animate-bone {
+  animation:
+    bone-in 200ms ease-out 300ms both,
+    bone-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 500ms infinite;
+}
+
+@keyframes bone-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bone-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}

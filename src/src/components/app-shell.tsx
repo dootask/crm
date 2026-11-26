@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { LayoutDashboard, Users, Target, ShieldCheck } from 'lucide-react'
-import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar.tsx'
 import { cn } from '#/lib/utils.ts'
 import { segmentClass, segmentListClass } from '#/components/ui/controls'
 import { useDooTask } from '#/lib/dootask'
-import type { DooTaskUser } from '#/lib/dootask'
 import { api } from '#/lib/api'
 import type { AuthUser } from '#/lib/types'
 import { OptionsProvider } from '#/lib/use-options'
@@ -30,7 +28,7 @@ const NAV = [
 ] as const
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, status } = useDooTask()
+  const { status } = useDooTask()
   const [isAdmin, setIsAdmin] = useState(false)
 
   useEffect(() => {
@@ -55,14 +53,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* 顶栏和胶囊同一条中线，上下留白相等；左右边距跟着胶囊走（styles.css 的 .app-header-bar）。 */}
         <header className="sticky top-0 z-40 bg-canvas pt-[var(--capsule-top)] pb-[calc(var(--capsule-top)_-_var(--safe-area-top))]">
           <div className="app-header-bar mx-auto flex min-h-[var(--capsule-height)] max-w-5xl items-center gap-3 max-sm:gap-2">
-            <UserAvatar user={user} />
             <nav className={cn(segmentListClass, 'min-w-0')}>
               {NAV.filter((n) => !n.admin || isAdmin).map(
                 ({ to, label, icon: Icon, exact }) => (
                   <Link
                     key={to}
                     to={to}
-                    activeOptions={{ exact }}
+                    activeOptions={{ exact, includeSearch: false }}
                     className={cn(segmentClass(false), 'gap-1.5 max-sm:px-3')}
                     activeProps={{ className: segmentClass(true) }}
                   >
@@ -81,19 +78,5 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </OptionsProvider>
-  )
-}
-
-function UserAvatar({ user }: { user: DooTaskUser | null }) {
-  const img = user?.userimg || undefined
-  const nickname = user?.nickname || (user ? `用户#${user.userid}` : '')
-  const initial = nickname ? nickname.slice(0, 1).toUpperCase() : 'U'
-  return (
-    <Avatar className="size-8">
-      {img && <AvatarImage src={img} alt={nickname} />}
-      <AvatarFallback className="bg-primary-soft text-xs text-primary-text">
-        {initial}
-      </AvatarFallback>
-    </Avatar>
   )
 }

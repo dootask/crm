@@ -3,13 +3,14 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Bot, CheckCircle2 } from 'lucide-react'
 import { api, ApiError } from '#/lib/api'
 import { messageError, messageSuccess } from '#/lib/message'
+import { useDraft } from '#/lib/draft'
 import { AdminGate } from '#/components/admin/admin-gate.tsx'
 import { BreadcrumbBar } from '#/components/detail/breadcrumb-bar.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { Card, CardContent } from '#/components/ui/card.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Field } from '#/components/ui/form-field.tsx'
-import { Loading, PageHeader } from '#/components/ui/misc.tsx'
+import { DraftNotice, Loading, PageHeader } from '#/components/ui/misc.tsx'
 
 const DEFAULT_BOT_NAME = 'CRM机器人'
 
@@ -44,6 +45,14 @@ function SettingsManager() {
   const [savingName, setSavingName] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [toggling, setToggling] = useState(false)
+  // 机器人名称没保存的改动存草稿；保存后和已存名称一致，草稿自动删掉
+  const savedName = data?.bot_name || DEFAULT_BOT_NAME
+  const nameDraft = useDraft(
+    data ? 'settings:bot-name' : null,
+    name,
+    savedName,
+    setName,
+  )
 
   async function reload() {
     const res = await api<NotifySettings>('/admin/settings')
@@ -123,13 +132,7 @@ function SettingsManager() {
   }
 
   if (loading || !data) {
-    return (
-      <Card className="py-0">
-        <CardContent className="p-0">
-          <Loading center />
-        </CardContent>
-      </Card>
-    )
+    return <Loading />
   }
 
   return (
@@ -150,6 +153,9 @@ function SettingsManager() {
               label="机器人名称"
               hint="动态以该名称的机器人身份发送；修改后会同步重命名已创建的机器人。"
             >
+              {nameDraft.restored && (
+                <DraftNotice onClear={() => setName(savedName)} />
+              )}
               <div className="flex gap-2">
                 <Input
                   value={name}

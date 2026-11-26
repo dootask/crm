@@ -12,14 +12,19 @@ import { api, ApiError } from '#/lib/api'
 import type { OptionCategory, OptionItem } from '#/lib/types'
 import { useOptionsRefresh } from '#/lib/use-options'
 import { confirmDialog } from '#/lib/dootask'
+import { useDraft } from '#/lib/draft'
 import { messageError, messageSuccess } from '#/lib/message'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
-import { Card, CardContent } from '#/components/ui/card.tsx'
 import { TONES, ToneBadge, ToneDot } from '#/components/ui/badge.tsx'
 import type { Tone } from '#/components/ui/badge.tsx'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group.tsx'
-import { EmptyState, Loading, PageHeader } from '#/components/ui/misc'
+import {
+  DraftNotice,
+  EmptyState,
+  ListSkeleton,
+  PageHeader,
+} from '#/components/ui/misc'
 import { Field } from '#/components/ui/form-field.tsx'
 import {
   Dialog,
@@ -153,106 +158,94 @@ export function OptionManager({
       />
 
       {loading ? (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <Loading center />
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={4} />
       ) : items.length === 0 ? (
         <EmptyState title="暂无选项" hint="点击右上角「新增选项」开始添加" />
       ) : (
-        <Card className="py-0">
-          <CardContent className="p-0">
-            <ul className="divide-y">
-              {items.map((item, i) => {
-                const busy = working?.endsWith(`:${item.id}`) ?? false
-                const inUse = item.usage > 0
-                return (
-                  <li
-                    key={item.id}
-                    className="flex flex-wrap items-center gap-3 px-4 py-3"
+        <ul className="space-y-0.5">
+          {items.map((item, i) => {
+            const busy = working?.endsWith(`:${item.id}`) ?? false
+            const inUse = item.usage > 0
+            return (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-fill"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2 flex-wrap">
+                  <ToneBadge tone={item.tone as Tone}>{item.label}</ToneBadge>
+                  {item.archived === 1 && (
+                    <span className="text-xs text-muted-foreground">
+                      已停用
+                    </span>
+                  )}
+                  {inUse && (
+                    <span className="text-xs text-muted-foreground">
+                      使用中 · {item.usage}
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={busy || i === 0}
+                    onClick={() => move(item, 'up')}
+                    title="上移"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2 flex-wrap">
-                      <ToneBadge tone={item.tone as Tone}>
-                        {item.label}
-                      </ToneBadge>
-                      {item.archived === 1 && (
-                        <span className="text-xs text-muted-foreground">
-                          已停用
-                        </span>
-                      )}
-                      {inUse && (
-                        <span className="text-xs text-muted-foreground">
-                          使用中 · {item.usage}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={busy || i === 0}
-                        onClick={() => move(item, 'up')}
-                        title="上移"
-                      >
-                        <ArrowUp className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={busy || i === items.length - 1}
-                        onClick={() => move(item, 'down')}
-                        title="下移"
-                      >
-                        <ArrowDown className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => openEdit(item)}
-                      >
-                        <Pencil className="size-4" />
-                        编辑
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => toggleArchive(item)}
-                      >
-                        {item.archived === 0 ? (
-                          <>
-                            <EyeOff className="size-4" />
-                            停用
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="size-4" />
-                            启用
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        disabled={busy || inUse}
-                        title={
-                          inUse ? '使用中，无法删除（可改为停用）' : undefined
-                        }
-                        onClick={() => del(item)}
-                      >
-                        <Trash2 className="size-4" />
-                        删除
-                      </Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+                    <ArrowUp className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={busy || i === items.length - 1}
+                    onClick={() => move(item, 'down')}
+                    title="下移"
+                  >
+                    <ArrowDown className="size-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => openEdit(item)}
+                  >
+                    <Pencil className="size-4" />
+                    编辑
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => toggleArchive(item)}
+                  >
+                    {item.archived === 0 ? (
+                      <>
+                        <EyeOff className="size-4" />
+                        停用
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="size-4" />
+                        启用
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive"
+                    disabled={busy || inUse}
+                    title={inUse ? '使用中，无法删除（可改为停用）' : undefined}
+                    onClick={() => del(item)}
+                  >
+                    <Trash2 className="size-4" />
+                    删除
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
 
       <OptionDialog
@@ -286,14 +279,32 @@ function OptionDialog({
   const [tone, setTone] = useState<Tone>('gray')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pristine = {
+    label: editing?.label ?? '',
+    tone: (editing?.tone ?? 'gray') as Tone,
+  }
+  const reset = () => {
+    setLabel(pristine.label)
+    setTone(pristine.tone)
+  }
 
+  // 打开时先回到当前资料，草稿在下面的 useDraft 里再填回
   useEffect(() => {
     if (!open) return
-    setLabel(editing?.label ?? '')
-    setTone((editing?.tone ?? 'gray') as Tone)
+    reset()
     setError(null)
     setSubmitting(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing])
+  const draft = useDraft(
+    open ? `option:${category}:${editing?.id ?? 'new'}` : null,
+    { label, tone },
+    pristine,
+    (saved) => {
+      setLabel(saved.label)
+      setTone(saved.tone)
+    },
+  )
 
   async function submit() {
     if (!label.trim()) {
@@ -314,6 +325,7 @@ function OptionDialog({
           json: { label: label.trim(), tone },
         })
       }
+      draft.discard()
       onSaved()
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '保存失败')
@@ -328,6 +340,7 @@ function OptionDialog({
           <DialogTitle>{editing ? '编辑选项' : '新增选项'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={reset} />}
           <Field label="名称 *">
             <Input
               value={label}

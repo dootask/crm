@@ -3,21 +3,23 @@ import { Check, Pencil, X } from 'lucide-react'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { pickUsers } from '#/lib/dootask'
+import { UserChip } from '#/components/ui/user-chip'
+import type { UserLite } from '#/lib/types'
 
 /**
- * 内联负责人展示 + 修改。点「修改」图标弹出 DooTask 会员选择器：
+ * 内联负责人展示 + 修改。点头像、名字打开用户卡片；点「修改」图标弹出 DooTask 会员选择器：
  * - 选好确定 → onChange(新负责人)
  * - 关闭/取消 → 不做任何修改
  * - 独立模式（非 DooTask 内）→ 就地切换为数字输入框手动填写
  */
 export function OwnerInlineEdit({
   ownerId,
-  nameOf,
+  userOf,
   onChange,
   disabled,
 }: {
   ownerId: number
-  nameOf: (id: number) => string
+  userOf: (id: number) => UserLite
   onChange: (ownerId: number) => void | Promise<void>
   disabled?: boolean
 }) {
@@ -63,10 +65,20 @@ export function OwnerInlineEdit({
           onKeyDown={(e) => e.key === 'Enter' && confirmManual()}
           className="h-7 w-24"
         />
-        <Button size="icon-sm" variant="ghost" onClick={confirmManual} aria-label="确定">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={confirmManual}
+          aria-label="确定"
+        >
           <Check className="size-4" />
         </Button>
-        <Button size="icon-sm" variant="ghost" onClick={() => setManual(null)} aria-label="取消">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={() => setManual(null)}
+          aria-label="取消"
+        >
           <X className="size-4" />
         </Button>
       </span>
@@ -75,7 +87,7 @@ export function OwnerInlineEdit({
 
   return (
     <span className="inline-flex items-center gap-1">
-      <span>{nameOf(ownerId)}</span>
+      <UserChip user={userOf(ownerId)} />
       <Button
         size="icon-sm"
         variant="ghost"

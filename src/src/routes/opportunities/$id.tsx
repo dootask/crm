@@ -8,11 +8,14 @@ import type {
   Opportunity,
   OpportunityStage,
   TaskLink,
+  UserLite,
 } from '#/lib/types'
 import { useOpportunityStageOptions } from '#/lib/use-options'
 import { formatMoney, isOverdue } from '#/lib/format'
-import { useUserNames } from '#/lib/use-users'
-import { Loading } from '#/components/ui/misc'
+import { useUsers } from '#/lib/use-users'
+import { confirmDialog } from '#/lib/dootask'
+import { useDraft } from '#/lib/draft'
+import { DetailSkeleton, DraftNotice, ErrorBar } from '#/components/ui/misc'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
@@ -89,13 +92,17 @@ function OpportunityDetailPage() {
       ...data.follow_ups.map((f) => f.follow_by),
     ]
   }, [data])
-  const nameOf = useUserNames(ownerIds)
+  const userOf = useUsers(ownerIds)
 
-  if (loadError) {
-    return <p className="text-sm text-destructive">{loadError}</p>
-  }
-  if (!data) {
-    return <Loading />
+  if (loadError || !data) {
+    return (
+      <div>
+        <BreadcrumbBar
+          items={[{ label: '商机', to: '/opportunities' }, { label: '详情' }]}
+        />
+        {loadError ? <ErrorBar message={loadError} /> : <DetailSkeleton />}
+      </div>
+    )
   }
 
   const { opportunity, customer } = data
@@ -121,10 +128,12 @@ function OpportunityDetailPage() {
   }
 
   async function remove() {
-    if (
-      !window.confirm(`确定删除商机「${opportunity.title}」？此操作不可撤销。`)
-    )
-      return
+    const ok = await confirmDialog({
+      title: '删除商机',
+      content: `确定删除商机「${opportunity.title}」？此操作不可撤销。`,
+      okText: '删除',
+    })
+    if (!ok) return
     try {
       await api(`/opportunities/${id}`, { method: 'DELETE' })
       messageSuccess('商机已删除')
@@ -179,7 +188,7 @@ function OpportunityDetailPage() {
       <InfoCard
         opportunity={opportunity}
         customer={customer}
-        nameOf={nameOf}
+        userOf={userOf}
         onPatch={quickPatch}
       />
 
@@ -201,7 +210,7 @@ function OpportunityDetailPage() {
         customerId={customer.id}
         opportunityId={Number(id)}
         followUps={data.follow_ups}
-        nameOf={nameOf}
+        userOf={userOf}
         onChanged={reload}
       />
     </div>
@@ -228,12 +237,12 @@ function InfoRow({
 function InfoCard({
   opportunity,
   customer,
-  nameOf,
+  userOf,
   onPatch,
 }: {
   opportunity: Opportunity
   customer: Customer
-  nameOf: (id: number) => string
+  userOf: (id: number) => UserLite
   onPatch: (json: Record<string, unknown>, okMsg: string) => Promise<boolean>
 }) {
   const [stageBusy, setStageBusy] = useState(false)
@@ -286,7 +295,7 @@ function InfoCard({
           <InfoRow label="负责人">
             <OwnerInlineEdit
               ownerId={opportunity.owner_id}
-              nameOf={nameOf}
+              userOf={userOf}
               onChange={async (oid) => {
                 await onPatch({ owner_id: oid }, '负责人已更新')
               }}
@@ -318,6 +327,22 @@ function InfoCard({
   )
 }
 
+interface OpportunityEditForm {
+  title: string
+  amount: string
+  expectedCloseAt?: string
+  nextFollowAt?: string
+}
+
+function opportunityEditForm(opportunity: Opportunity): OpportunityEditForm {
+  return {
+    title: opportunity.title,
+    amount: opportunity.amount != null ? String(opportunity.amount) : '',
+    expectedCloseAt: opportunity.expected_close_at ?? undefined,
+    nextFollowAt: opportunity.next_follow_at ?? undefined,
+  }
+}
+
 function EditOpportunityDialog({
   opportunity,
   onSaved,
@@ -325,29 +350,30 @@ function EditOpportunityDialog({
   opportunity: Opportunity
   onSaved: (json: Record<string, unknown>) => Promise<void>
 }) {
+  const pristine = opportunityEditForm(opportunity)
   const [open, setOpen] = useState(false)
-  const [title, setTitle] = useState(opportunity.title)
-  const [amount, setAmount] = useState(
-    opportunity.amount != null ? String(opportunity.amount) : '',
-  )
-  const [expectedCloseAt, setExpectedCloseAt] = useState<string | undefined>(
-    opportunity.expected_close_at ?? undefined,
-  )
-  const [nextFollowAt, setNextFollowAt] = useState<string | undefined>(
-    opportunity.next_follow_at ?? undefined,
-  )
+  const [form, setForm] = useState(pristine)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const patch = (part: Partial<OpportunityEditForm>) =>
+    setForm((f) => ({ ...f, ...part }))
+  const { title, amount } = form
 
+  // 打开时先填当前资料，再由草稿填回上次没保存的修改（草稿的读取在这之后）
   useEffect(() => {
     if (!open) return
-    setTitle(opportunity.title)
-    setAmount(opportunity.amount != null ? String(opportunity.amount) : '')
-    setExpectedCloseAt(opportunity.expected_close_at ?? undefined)
-    setNextFollowAt(opportunity.next_follow_at ?? undefined)
+    setForm(pristine)
     setError(null)
     setBusy(false)
-  }, [open, opportunity])
+    // 只在打开时取当下的资料；开着时资料刷新不覆盖正在改的内容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const draft = useDraft(
+    open ? `opportunity:edit:${opportunity.id}` : null,
+    form,
+    pristine,
+    (saved) => setForm({ ...pristine, ...saved }),
+  )
 
   async function submit() {
     if (!title.trim()) {
@@ -365,9 +391,10 @@ function EditOpportunityDialog({
       await onSaved({
         title: title.trim(),
         amount: amountNum,
-        expected_close_at: expectedCloseAt ?? null,
-        next_follow_at: nextFollowAt ?? null,
+        expected_close_at: form.expectedCloseAt ?? null,
+        next_follow_at: form.nextFollowAt ?? null,
       })
+      draft.discard()
       setOpen(false)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '保存失败')
@@ -387,29 +414,33 @@ function EditOpportunityDialog({
           <DialogTitle>编辑商机</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {draft.restored && <DraftNotice onClear={() => setForm(pristine)} />}
           <Field label="标题">
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input
+              value={title}
+              onChange={(e) => patch({ title: e.target.value })}
+            />
           </Field>
           <Field label="金额">
             <Input
               type="number"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => patch({ amount: e.target.value })}
               placeholder="0"
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="预计成交时间">
               <DatePicker
-                value={expectedCloseAt}
-                onChange={setExpectedCloseAt}
+                value={form.expectedCloseAt}
+                onChange={(v) => patch({ expectedCloseAt: v })}
                 placeholder="预计成交时间"
               />
             </Field>
             <Field label="下次跟进时间">
               <DatePicker
-                value={nextFollowAt}
-                onChange={setNextFollowAt}
+                value={form.nextFollowAt}
+                onChange={(v) => patch({ nextFollowAt: v })}
                 placeholder="下次跟进时间"
               />
             </Field>
@@ -438,6 +469,12 @@ function StatusCard({
   const [busy, setBusy] = useState(false)
   const [lostOpen, setLostOpen] = useState(false)
   const [lostReason, setLostReason] = useState('')
+  const lostDraft = useDraft(
+    lostOpen ? `lost:${opportunity.id}` : null,
+    lostReason,
+    '',
+    setLostReason,
+  )
 
   async function run(json: Record<string, unknown>, okMsg: string) {
     setBusy(true)
@@ -460,6 +497,7 @@ function StatusCard({
         '已标记输单',
       )
       if (ok) {
+        lostDraft.discard()
         setLostOpen(false)
         setLostReason('')
       }
@@ -527,6 +565,9 @@ function StatusCard({
             <DialogTitle>标记输单</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            {lostDraft.restored && (
+              <DraftNotice onClear={() => setLostReason('')} />
+            )}
             <Field label="输单原因">
               <Textarea
                 value={lostReason}

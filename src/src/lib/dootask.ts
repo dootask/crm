@@ -242,3 +242,34 @@ export async function openDooTaskTask(taskId: number): Promise<void> {
   const tools = await hostedTools()
   if (tools) await tools.openTask(taskId)
 }
+
+let userCardPromise: Promise<boolean> | null = null
+let userCardSupported = false
+
+/** 在 DooTask 里且支持打开用户卡片（只查一次） */
+function userCardReady(): Promise<boolean> {
+  userCardPromise ??= hostedTools()
+    .then((tools) => tools?.isSupported('openUserCard') ?? false)
+    .catch(() => false)
+    .then((ok) => (userCardSupported = ok))
+  return userCardPromise
+}
+
+/** 打开 DooTask 的用户卡片（资料、发消息等）；不在 DooTask 里或旧版不支持时不做事。 */
+export async function openUserCard(userid: number): Promise<void> {
+  if (!(await userCardReady())) return
+  try {
+    await (await hostedTools())?.openUserCard(userid)
+  } catch {
+    /* 打不开就算了 */
+  }
+}
+
+/** 能否打开用户卡片：不能时头像、名字不做成可点 */
+export function useUserCard(): boolean {
+  const [can, setCan] = useState(userCardSupported)
+  useEffect(() => {
+    if (!userCardSupported) void userCardReady().then(setCan)
+  }, [])
+  return can
+}

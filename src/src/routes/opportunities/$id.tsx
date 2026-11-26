@@ -481,7 +481,6 @@ function StatusCard({
             <Button
               disabled={busy}
               onClick={() => run({ status: 'won' }, '已标记赢单')}
-              className="bg-green-600 text-white hover:bg-green-700"
             >
               标记赢单
             </Button>
@@ -504,7 +503,7 @@ function StatusCard({
                 : '该商机已输单。'}
             </p>
             {opportunity.status === 'lost' && (
-              <div className="rounded-md border px-3 py-2 text-sm">
+              <div className="rounded-lg bg-fill px-3 py-2 text-sm">
                 <span className="text-muted-foreground">输单原因：</span>
                 {opportunity.lost_reason || '—'}
               </div>

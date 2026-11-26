@@ -228,7 +228,7 @@ export function CustomersView({ active }: { active: boolean }) {
                         <span
                           className={
                             overdue
-                              ? 'text-xs font-medium text-red-600 dark:text-red-400'
+                              ? 'text-xs font-medium text-danger-text'
                               : 'text-xs text-muted-foreground'
                           }
                         >

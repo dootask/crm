@@ -26,7 +26,7 @@ export function PendingTaskLinks({
           {value.map((sel, i) => (
             <li
               key={i}
-              className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-sm"
+              className="flex items-center justify-between gap-2 rounded-lg bg-fill px-3 py-1.5 text-sm"
             >
               <span className="truncate">
                 {sel.kind === 'existing'

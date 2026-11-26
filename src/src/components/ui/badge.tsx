@@ -15,19 +15,16 @@ import type {
 } from '#/lib/types'
 
 const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a&]:hover:bg-primary/90',
-        secondary:
-          'bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
-        destructive:
-          'bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
-        outline:
-          'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
-        ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 [a&]:hover:underline',
+        default: 'bg-primary text-primary-foreground [a&]:hover:bg-brand-hover',
+        secondary: 'bg-fill text-text-2 [a&]:hover:bg-fill-hover',
+        destructive: 'bg-danger-soft text-danger-text',
+        outline: 'border-separator text-foreground [a&]:hover:bg-fill',
+        ghost: '[a&]:hover:bg-fill',
+        link: 'text-link underline-offset-4 [a&]:hover:underline',
       },
     },
     defaultVariants: {
@@ -77,28 +74,26 @@ export const TONES: ReadonlyArray<Tone> = [
   'cyan',
 ]
 
+// 选项颜色映射到主题 token：灰=填充、蓝=信息、绿=主色、黄=警告、红=危险，紫/青是 styles.css 里补的
 const toneClass: Record<Tone, string> = {
-  gray: 'border-transparent bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-  blue: 'border-transparent bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
-  green:
-    'border-transparent bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300',
-  amber:
-    'border-transparent bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  red: 'border-transparent bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-  violet:
-    'border-transparent bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
-  cyan: 'border-transparent bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300',
+  gray: 'bg-fill text-text-2',
+  blue: 'bg-info-soft text-info-text',
+  green: 'bg-primary-soft text-primary-text',
+  amber: 'bg-warning-soft text-warning-text',
+  red: 'bg-danger-soft text-danger-text',
+  violet: 'bg-violet-soft text-violet-text',
+  cyan: 'bg-cyan-soft text-cyan-text',
 }
 
 // 实心小圆点，用于 Select 等无法承载整枚徽章的场景体现状态颜色。
 const toneDotClass: Record<Tone, string> = {
-  gray: 'bg-zinc-400',
-  blue: 'bg-blue-500',
-  green: 'bg-green-500',
-  amber: 'bg-amber-500',
-  red: 'bg-red-500',
-  violet: 'bg-violet-500',
-  cyan: 'bg-cyan-500',
+  gray: 'bg-text-4',
+  blue: 'bg-info',
+  green: 'bg-primary',
+  amber: 'bg-warning',
+  red: 'bg-danger',
+  violet: 'bg-violet',
+  cyan: 'bg-cyan',
 }
 
 export function ToneDot({

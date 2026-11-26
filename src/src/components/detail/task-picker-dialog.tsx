@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Plus, Search } from 'lucide-react'
+import { cn } from '#/lib/utils'
+import { segmentClass, segmentListClass } from '#/components/ui/controls'
 import {
   Dialog,
   DialogContent,
@@ -86,17 +88,17 @@ export function TaskPickerDialog({
           <DialogTitle>关联 DooTask 任务</DialogTitle>
         </DialogHeader>
 
-        <div className="mb-1 flex gap-1 rounded-lg bg-muted p-1 text-sm">
+        <div className={cn(segmentListClass, 'mb-1 w-full')}>
           <button
             type="button"
-            className={`flex-1 rounded-md px-3 py-1.5 ${mode === 'search' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
+            className={cn(segmentClass(mode === 'search'), 'flex-1 px-3')}
             onClick={() => setMode('search')}
           >
             关联现有任务
           </button>
           <button
             type="button"
-            className={`flex-1 rounded-md px-3 py-1.5 ${mode === 'create' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
+            className={cn(segmentClass(mode === 'create'), 'flex-1 px-3')}
             onClick={() => setMode('create')}
           >
             创建并关联
@@ -206,7 +208,7 @@ function SearchPane({
           className="pl-8"
         />
       </div>
-      <div className="max-h-72 overflow-y-auto rounded-md border">
+      <div className="max-h-72 overflow-y-auto rounded-lg bg-fill">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> 搜索中…
@@ -226,7 +228,7 @@ function SearchPane({
                 <button
                   type="button"
                   disabled={busy}
-                  className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-accent/50 disabled:opacity-60"
+                  className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left hover:bg-fill-hover disabled:opacity-60"
                   onClick={() =>
                     onPick({
                       kind: 'existing',

@@ -75,9 +75,11 @@ export function TaskLinksSection({
             {taskLinks.map((t) => (
               <li
                 key={t.id}
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg bg-fill px-3 py-2 text-sm"
               >
-                <span className="truncate">{t.title || `任务 #${t.task_id}`}</span>
+                <span className="truncate">
+                  {t.title || `任务 #${t.task_id}`}
+                </span>
                 <span className="flex shrink-0 items-center gap-1">
                   <Button
                     size="sm"

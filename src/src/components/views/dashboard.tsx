@@ -182,10 +182,7 @@ export function DashboardView({ active }: { active: boolean }) {
                               : '/opportunities/$id'
                           }
                           params={{ id: String(item.id) }}
-                          className={cn(
-                            '-mx-2 flex items-center gap-3 px-2 py-3 transition-colors hover:bg-accent/50',
-                            overdue && 'border-l-2 border-destructive',
-                          )}
+                          className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-fill"
                         >
                           <Icon className="size-4 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1">
@@ -203,7 +200,7 @@ export function DashboardView({ active }: { active: boolean }) {
                               className={cn(
                                 'text-xs',
                                 overdue
-                                  ? 'text-destructive'
+                                  ? 'text-danger-text'
                                   : 'text-muted-foreground',
                               )}
                             >

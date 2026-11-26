@@ -1,9 +1,4 @@
-import {
-  forwardRef,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from 'react'
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -102,8 +97,8 @@ function ToolbarButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
-        active && 'bg-accent text-accent-foreground',
+        'inline-flex size-7 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
+        active && 'bg-fill-hover text-foreground',
       )}
     >
       {children}
@@ -284,7 +279,10 @@ export const RichTextEditor = forwardRef<
   const busy = disabled || uploading
 
   return (
-    <div ref={wrapperRef} className="rounded-md border bg-transparent shadow-xs">
+    <div
+      ref={wrapperRef}
+      className="rounded-md border border-transparent bg-fill transition-[border-color,background-color] duration-200 focus-within:border-input-border-focus focus-within:bg-surface hover:border-input-border-hover pointer-coarse:rounded-lg"
+    >
       {/* 工具栏 */}
       <div className="flex flex-wrap items-center gap-0.5 border-b px-1.5 py-1">
         <ToolbarButton
@@ -354,7 +352,7 @@ export const RichTextEditor = forwardRef<
       {/* 编辑区（含空状态占位） */}
       <div className="relative px-3 py-2">
         {empty && placeholder && (
-          <span className="pointer-events-none absolute left-3 top-2 text-sm text-muted-foreground">
+          <span className="pointer-events-none absolute left-3 top-2 text-sm text-text-4">
             {placeholder}
           </span>
         )}
@@ -364,9 +362,12 @@ export const RichTextEditor = forwardRef<
       {/* 附件 chips */}
       {attachments.length > 0 && (
         <div className="border-t px-3 py-2">
-          <AttachmentList items={attachments} onRemove={(i) =>
-            onAttachmentsChange(attachments.filter((_, idx) => idx !== i))
-          } />
+          <AttachmentList
+            items={attachments}
+            onRemove={(i) =>
+              onAttachmentsChange(attachments.filter((_, idx) => idx !== i))
+            }
+          />
         </div>
       )}
 

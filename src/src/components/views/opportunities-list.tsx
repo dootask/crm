@@ -248,7 +248,7 @@ export function OpportunitiesView({ active }: { active: boolean }) {
                       <span
                         className={
                           isOverdue(o.next_follow_at)
-                            ? 'text-xs font-medium text-red-600 dark:text-red-400'
+                            ? 'text-xs font-medium text-danger-text'
                             : 'text-xs text-muted-foreground'
                         }
                       >

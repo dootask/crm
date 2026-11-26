@@ -5,8 +5,9 @@ import {
   setCapsuleBottom,
   setSafeInsets,
 } from '#/lib/safe-area'
+import { connectBackLayers } from '#/lib/back-intercept'
 
-// @dootask/tools（2.x）适配。SDK 是浏览器侧库，一律动态 import，避免 SSR 阶段触碰 window。
+// @dootask/tools（3.x）适配。SDK 是浏览器侧库，一律动态 import，避免 SSR 阶段触碰 window。
 
 export interface DooTaskUser {
   userid: number
@@ -45,19 +46,28 @@ function applySafeArea(area: { top: number; bottom: number }): void {
   const top = Math.max(0, Number(area.top) || 0)
   const bottom = Math.max(0, Number(area.bottom) || 0)
   const root = document.documentElement.style
-  root.setProperty('--safe-top', `${top}px`)
-  root.setProperty('--safe-bottom', `${bottom}px`)
+  root.setProperty('--safe-area-top', `${top}px`)
+  root.setProperty('--safe-area-bottom', `${bottom}px`)
   setSafeInsets({ top, bottom })
   root.setProperty('--capsule-reserve', `${getCapsuleReserve()}px`)
 }
 
-// 胶囊位置（--capsule-top 含安全区）：顶栏据此和胶囊上下居中、右边让开（styles.css 的 .app-header-bar）。
-// 没有胶囊（非沉浸式、独立打开）时去掉变量，按默认排。
+/** 内容和胶囊之间留的距离 */
+const CAPSULE_GAP = 12
+
+// 胶囊位置（--capsule-top 含安全区）：顶栏据此和胶囊同一条中线、右边让开（styles.css 的 .app-header-bar），
+// 内容左右边距 = 胶囊离右边的距离。没有胶囊（独立打开）时去掉变量，按 styles.css 的默认值排。
 function applyCapsule(rect: DooTaskTools.Rect): void {
   const root = document.documentElement.style
-  for (const name of ['top', 'right', 'width', 'height'] as const) {
-    if (rect.width > 0) root.setProperty(`--capsule-${name}`, `${rect[name]}px`)
-    else root.removeProperty(`--capsule-${name}`)
+  const vars = {
+    '--capsule-top': rect.top,
+    '--capsule-height': rect.height,
+    '--capsule-right': rect.right,
+    '--capsule-inset': rect.right + rect.width + CAPSULE_GAP,
+  }
+  for (const [name, value] of Object.entries(vars)) {
+    if (rect.width > 0) root.setProperty(name, `${value}px`)
+    else root.removeProperty(name)
   }
   setCapsuleBottom(rect.width > 0 ? rect.top + rect.height : 0)
   root.setProperty('--capsule-reserve', `${getCapsuleReserve()}px`)
@@ -97,6 +107,7 @@ async function runHandshake(): Promise<void> {
     tools.onThemeChange(applyTheme)
     tools.onSafeAreaChange(applySafeArea)
     tools.onCapsuleChange(applyCapsule)
+    connectBackLayers(tools)
     emit({ status: 'ready', user })
   } catch {
     emit({ status: 'error', user: null })

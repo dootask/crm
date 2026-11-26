@@ -30,7 +30,7 @@ export function AttachmentList({
       {items.map((a, i) => (
         <li
           key={`${a.url}-${i}`}
-          className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 text-xs"
+          className="inline-flex items-center gap-1.5 rounded-md bg-fill px-2 py-1 text-xs"
         >
           <Paperclip className="size-3 shrink-0 text-muted-foreground" />
           {onRemove ? (

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { CalendarIcon, X } from 'lucide-react'
-import { Button } from '#/components/ui/button.tsx'
 import { Calendar } from '#/components/ui/calendar.tsx'
 import {
   Popover,
@@ -8,6 +7,7 @@ import {
   PopoverTrigger,
 } from '#/components/ui/popover.tsx'
 import { cn } from '#/lib/utils.ts'
+import { fieldBaseClass, fieldSizeClass } from '#/components/ui/controls'
 
 // 字符串 'YYYY-MM-DD' <-> Date（按本地日期，避免时区偏移）
 function toDate(value?: string | null): Date | undefined {
@@ -49,24 +49,27 @@ export function DatePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        <button
           id={id}
           type="button"
-          variant="outline"
           className={cn(
-            'w-full justify-start font-normal',
-            !selected && 'text-muted-foreground',
+            fieldBaseClass,
+            fieldSizeClass,
+            'flex w-full items-center gap-2 text-left [&_svg]:size-4 [&_svg]:shrink-0',
+            !selected && 'text-text-4',
             className,
           )}
         >
-          <CalendarIcon className="size-4 opacity-70" />
-          {selected ? value?.slice(0, 10) : placeholder}
+          <CalendarIcon className="text-text-3" />
+          <span className="min-w-0 truncate">
+            {selected ? value?.slice(0, 10) : placeholder}
+          </span>
           {clearable && selected && (
             <span
               role="button"
               tabIndex={-1}
               aria-label="清除"
-              className="ml-auto inline-flex rounded p-0.5 hover:bg-accent"
+              className="ml-auto inline-flex rounded p-0.5 text-text-3 hover:bg-fill-hover hover:text-foreground"
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
@@ -76,7 +79,7 @@ export function DatePicker({
               <X className="size-3.5" />
             </span>
           )}
-        </Button>
+        </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar

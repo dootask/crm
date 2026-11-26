@@ -164,7 +164,7 @@ function SettingsManager() {
             </Field>
             {data.bot_configured ? (
               <>
-                <p className="flex items-center gap-1.5 text-sm text-green-600">
+                <p className="flex items-center gap-1.5 text-sm text-primary-text">
                   <CheckCircle2 className="size-4" />
                   已就绪：{data.bot_name}（#{data.bot_userid}）
                 </p>

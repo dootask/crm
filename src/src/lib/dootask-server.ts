@@ -40,6 +40,7 @@ type DTClient = {
   }>
   getUserInfo: (noCache?: boolean) => Promise<{
     userid: number
+    identity?: Array<string>
     nickname?: string
     email?: string
     [k: string]: unknown
@@ -78,26 +79,33 @@ async function botClient(): Promise<DTClient | null> {
 // 凭请求带的应用令牌调主程序 /api/users/info 反查真实 userid。
 // 带短 TTL 缓存避免每请求都打主程序；任何失败安全降级为 null（= 未认证），绝不抛错。
 const TOKEN_TTL_MS = 60_000
-const tokenCache = new Map<string, { userid: number; expiresAt: number }>()
+const tokenCache = new Map<
+  string,
+  { userid: number; identity: Array<string>; expiresAt: number }
+>()
 
 export async function verifyUserToken(
   token: string | null,
-): Promise<{ userid: number } | null> {
+): Promise<{ userid: number; identity: Array<string> } | null> {
   if (!token) return null
   const now = Date.now()
   const hit = tokenCache.get(token)
-  if (hit && hit.expiresAt > now) return { userid: hit.userid }
+  if (hit && hit.expiresAt > now) {
+    return { userid: hit.userid, identity: hit.identity }
+  }
   try {
     const client = await makeClient(token)
     if (!client) return null
-    const userid = Number((await client.getUserInfo()).userid)
+    const info = await client.getUserInfo()
+    const userid = Number(info.userid)
     if (!Number.isFinite(userid) || userid <= 0) return null
+    const identity = Array.isArray(info.identity) ? info.identity : []
     // 应用令牌会定期换新，顺手清掉过期条目，避免缓存一直增长。
     for (const [key, entry] of tokenCache) {
       if (entry.expiresAt <= now) tokenCache.delete(key)
     }
-    tokenCache.set(token, { userid, expiresAt: now + TOKEN_TTL_MS })
-    return { userid }
+    tokenCache.set(token, { userid, identity, expiresAt: now + TOKEN_TTL_MS })
+    return { userid, identity }
   } catch (e) {
     console.error('[crm] verifyUserToken failed:', (e as Error).message)
     return null

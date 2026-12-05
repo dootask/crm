@@ -6,7 +6,7 @@ import { EmptyState, Loading } from '#/components/ui/misc'
 
 /**
  * 管理功能页统一鉴权壳：查 /me，仅管理员渲染 children，否则显示「无权限」。
- * 与 lib/auth 的轻量模型一致（CRM_ADMIN_USER_IDS 为空时所有人均为管理员）。
+ * 与 lib/auth 保持一致（配置 CRM_ADMIN_USER_IDS 时按名单判定，留空时回退 DooTask 系统管理员）。
  */
 export function AdminGate({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null)

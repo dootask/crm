@@ -20,7 +20,7 @@ export function tokenFrom(request: Request): string | null {
 /**
  * 解析当前请求用户。
  * - 身份以「令牌反查」为准：凭应用令牌调主程序 `/api/users/info` 反查真实 userid（见 dootask-server.verifyUserToken）。
- * - 管理员 = 用户 ID 在 CRM_ADMIN_USER_IDS 中；未配置管理员时所有已认证用户按管理员处理（单人/演示场景）。
+ * - 管理员 = 配置 CRM_ADMIN_USER_IDS 时仅名单内为管理员；留空时自动回退为 DooTask 系统管理员（identity 含 admin）。
  * - 无有效令牌：生产环境一律匿名（userId=0、非管理员、无归属，看不到任何数据）；
  *   仅本地开发（非 production）回退到管理员名单首个用户（未配置则种子用户 1），便于离线查看。
  */
@@ -30,7 +30,10 @@ export async function resolveUser(request: Request): Promise<AuthUser> {
   if (verified) {
     return {
       userId: verified.userid,
-      isAdmin: admins.length === 0 || admins.includes(verified.userid),
+      isAdmin:
+        admins.length > 0
+          ? admins.includes(verified.userid)
+          : verified.identity.includes('admin'),
     }
   }
   if (process.env.NODE_ENV !== 'production') {

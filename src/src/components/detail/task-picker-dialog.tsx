@@ -85,7 +85,7 @@ export function TaskPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>关联 DooTask 任务</DialogTitle>
+          <DialogTitle>关联任务</DialogTitle>
         </DialogHeader>
 
         <div className={cn(segmentListClass, 'mb-1 w-full')}>
@@ -159,14 +159,14 @@ function SearchPane({
     return (
       <div className="space-y-3">
         <p className="text-xs text-muted-foreground">
-          当前不在 DooTask 中，无法搜索，请手动输入任务 ID。
+          当前不在工作台环境中，无法搜索，请手动输入任务 ID。
         </p>
         <Field label="任务 ID">
           <Input
             type="number"
             value={manualId}
             onChange={(e) => setManualId(e.target.value)}
-            placeholder="DooTask 任务 ID"
+            placeholder="任务 ID"
           />
         </Field>
         <Field label="备注（可选）">
@@ -304,7 +304,7 @@ function CreatePane({
   if (projects.length === 0)
     return (
       <p className="py-6 text-sm text-muted-foreground">
-        没有可用的项目，请先在 DooTask 中创建项目。
+        没有可用的项目，请先创建项目。
       </p>
     )
 
